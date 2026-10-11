@@ -234,51 +234,24 @@ pub async fn link_files(
     }
 
     // 4. update the backend state
-    let mut state_to_save = None;
-
     if !linked.is_empty() || !failed.is_empty() {
         let mut persistent = state.persistent.lock().unwrap();
+        let mut changed = false;
         if let Some(tool) = persistent.tools.get_mut(&request.tool_id) {
             let old_checked_len = tool.checked_files.len();
             tool.checked_files.retain(|p| !checked_set.contains(p));
-            let mut changed = tool.checked_files.len() != old_checked_len;
+            changed = tool.checked_files.len() != old_checked_len;
 
-            if !linked.is_empty()
-                && let Some(ref mut results) = tool.results
-            {
-                let linked_set: HashSet<&String> = linked.iter().collect();
-
-                for group in results.groups.iter_mut() {
-                    group.files.retain(|f| !linked_set.contains(&f.path));
-                }
-
-                let min_group_size = 2;
-                results.groups.retain(|g| g.files.len() >= min_group_size);
-                results.total_groups = results.groups.len();
-                results.total_items = results.groups.iter().map(|g| g.files.len()).sum();
-                results.wasted_bytes = results
-                    .groups
-                    .iter()
-                    .map(|g| g.size * (g.files.len() as u64 - 1))
-                    .sum();
-
+            if !linked.is_empty() {
+                let linked_set: HashSet<&str> = linked.iter().map(String::as_str).collect();
+                tool.remove_files(&request.tool_id, &linked_set);
                 changed = true;
             }
-
-            if changed {
-                state_to_save = Some(persistent.clone());
-            }
         }
-    }
 
-    // 5. perform disk writing completely detached from mutex window
-    if let Some(persistent_state) = state_to_save {
-        let path = state.state_path.clone();
-        tokio::task::spawn_blocking(move || {
-            if let Err(e) = crate::state::save_state(&path, &persistent_state) {
-                log::error!("Failed to save state to disk after linking files: {}", e);
-            }
-        });
+        if changed && let Err(e) = state::save_state(&state.state_path, &persistent) {
+            log::error!("Failed to save state after linking files: {e}");
+        }
     }
 
     (StatusCode::OK, Json(LinkResponse { linked, failed }))
