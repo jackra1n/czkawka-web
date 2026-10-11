@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -165,6 +165,42 @@ pub struct ScanResults {
     pub groups: Vec<FileGroup>,
 }
 
+const SINGLE_FILE_TOOLS: [&str; 9] = [
+    "empty-folders",
+    "big-files",
+    "empty-files",
+    "temporary",
+    "invalid-symlinks",
+    "broken-files",
+    "bad-extensions",
+    "exif-remover",
+    "bad-names",
+];
+
+pub fn min_group_size(tool_id: &str) -> usize {
+    if SINGLE_FILE_TOOLS.contains(&tool_id) {
+        1
+    } else {
+        2
+    }
+}
+
+impl ScanResults {
+    pub fn remove_files(&mut self, removed: &HashSet<&str>, min_group_size: usize) {
+        for group in &mut self.groups {
+            group.files.retain(|f| !removed.contains(f.path.as_str()));
+        }
+        self.groups.retain(|g| g.files.len() >= min_group_size);
+        self.total_groups = self.groups.len();
+        self.total_items = self.groups.iter().map(|g| g.files.len()).sum();
+        self.wasted_bytes = self
+            .groups
+            .iter()
+            .map(|g| g.size * (g.files.len() as u64 - 1))
+            .sum();
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScannedFile {
     pub path: String,
@@ -296,4 +332,54 @@ pub struct DirectoryQuery {
 #[derive(Debug, Deserialize)]
 pub struct FileQuery {
     pub path: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn group(paths: &[&str]) -> FileGroup {
+        FileGroup {
+            size: 10,
+            hash: String::new(),
+            files: paths
+                .iter()
+                .map(|p| ScannedFile {
+                    path: p.to_string(),
+                    modified_date: None,
+                    dimensions: None,
+                    similarity: None,
+                    size: Some(10),
+                    exif_tags: None,
+                })
+                .collect(),
+        }
+    }
+
+    fn results(groups: Vec<FileGroup>) -> ScanResults {
+        ScanResults {
+            total_groups: groups.len(),
+            total_items: groups.iter().map(|g| g.files.len()).sum(),
+            wasted_bytes: 0,
+            scanning_time_ms: 0,
+            groups,
+        }
+    }
+
+    #[test]
+    fn single_file_tools_keep_remaining_groups() {
+        let mut r = results(vec![group(&["/a"]), group(&["/b"]), group(&["/c"])]);
+        r.remove_files(&HashSet::from(["/a"]), min_group_size("broken-files"));
+        assert_eq!(r.total_groups, 2);
+        assert_eq!(r.total_items, 2);
+    }
+
+    #[test]
+    fn group_tools_drop_groups_without_duplicates() {
+        let mut r = results(vec![group(&["/a", "/b"]), group(&["/c", "/d", "/e"])]);
+        r.remove_files(&HashSet::from(["/a", "/c"]), min_group_size("duplicates"));
+        assert_eq!(r.total_groups, 1);
+        assert_eq!(r.total_items, 2);
+        assert_eq!(r.wasted_bytes, 10);
+    }
 }

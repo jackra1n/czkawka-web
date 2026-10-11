@@ -54,35 +54,16 @@ pub async fn delete_files(
     }
 
     // Both genuinely deleted and already-missing files should be pruned from state.
-    let removed: Vec<String> = deleted.iter().chain(missing.iter()).cloned().collect();
+    let removed: HashSet<&str> = deleted
+        .iter()
+        .chain(missing.iter())
+        .map(String::as_str)
+        .collect();
 
     if !removed.is_empty() {
         let mut persistent = state.persistent.lock().unwrap();
         if let Some(tool) = persistent.tools.get_mut(&request.tool_id) {
-            tool.checked_files.retain(|p| !removed.contains(p));
-
-            if let Some(ref mut results) = tool.results {
-                for group in results.groups.iter_mut() {
-                    group.files.retain(|f| !removed.contains(&f.path));
-                }
-                let min_group_size = if request.tool_id == "empty-folders"
-                    || request.tool_id == "big-files"
-                    || request.tool_id == "empty-files"
-                    || request.tool_id == "temporary"
-                {
-                    1
-                } else {
-                    2
-                };
-                results.groups.retain(|g| g.files.len() >= min_group_size);
-                results.total_groups = results.groups.len();
-                results.total_items = results.groups.iter().map(|g| g.files.len()).sum();
-                results.wasted_bytes = results
-                    .groups
-                    .iter()
-                    .map(|g| g.size * (g.files.len() as u64 - 1))
-                    .sum();
-            }
+            tool.remove_files(&request.tool_id, &removed);
 
             if let Err(e) = state::save_state(&state.state_path, &persistent) {
                 log::error!("Failed to save state after deletion: {e}");

@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::models::ScanResults;
+use crate::models::{ScanResults, min_group_size};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AppPersistentState {
@@ -39,6 +39,15 @@ pub struct ToolState {
     pub results: Option<ScanResults>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checked_files: Vec<String>,
+}
+
+impl ToolState {
+    pub fn remove_files(&mut self, tool_id: &str, removed: &HashSet<&str>) {
+        self.checked_files.retain(|p| !removed.contains(p.as_str()));
+        if let Some(results) = &mut self.results {
+            results.remove_files(removed, min_group_size(tool_id));
+        }
+    }
 }
 
 fn default_idle() -> String {
