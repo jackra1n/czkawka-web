@@ -46,6 +46,15 @@
 			: `Are you sure you want to rename ${checkedFiles.size} selected file${checkedFiles.size === 1 ? '' : 's'}?`,
 	);
 
+	const linkConfirmMessage = $derived.by(() => {
+		const n = checkedFiles.size;
+		const kind = showLinkConfirm === 'hard' ? 'hardlinks' : 'softlinks (symlinks)';
+		const message = `Replace ${n} checked file${n === 1 ? '' : 's'} with ${kind} to an unchecked file in the same group?`;
+		return activeTool === 'duplicates'
+			? message
+			: `${message} These files are only similar, so the content of the checked files will be lost.`;
+	});
+
 	function closeDropdown() {
 		selectOpen = false;
 	}
@@ -366,9 +375,7 @@
 <ConfirmModal
 	open={showLinkConfirm !== null}
 	title={showLinkConfirm === 'hard' ? 'Create Hardlinks' : 'Create Softlinks'}
-	message={showLinkConfirm === 'hard'
-		? `Are you sure you want to replace the selected ${checkedFiles.size} checked file${checkedFiles.size === 1 ? '' : 's'} with hardlinks?`
-		: `Are you sure you want to replace the selected ${checkedFiles.size} checked file${checkedFiles.size === 1 ? '' : 's'} with softlinks (symlinks)?`}
+	message={linkConfirmMessage}
 	confirmText={showLinkConfirm === 'hard' ? 'Hardlink' : 'Softlink'}
 	cancelText="Cancel"
 	onConfirm={() => {

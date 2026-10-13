@@ -111,10 +111,8 @@ pub async fn link_files(
     let mut linked = Vec::new();
     let mut failed = Vec::new();
 
-    // source of truth lookup map for requested files
-    let checked_set: HashSet<&String> = request.files.iter().collect();
-
-    let mut grouped_checked_files = HashSet::new();
+    let checked_set: HashSet<&str> = request.files.iter().map(String::as_str).collect();
+    let mut grouped_checked_files: HashSet<&str> = HashSet::new();
     let mut link_plans = Vec::new();
 
     // 1. lock the state briefly, plan links, and immediately capture immediate failures
@@ -152,32 +150,36 @@ pub async fn link_files(
         };
 
         for group in &results.groups {
-            let mut checked_in_group = Vec::new();
+            let (checked, unchecked): (Vec<_>, Vec<_>) = group
+                .files
+                .iter()
+                .map(|f| f.path.as_str())
+                .partition(|p| checked_set.contains(p));
+            grouped_checked_files
+                .extend(checked.iter().filter_map(|p| checked_set.get(*p).copied()));
 
-            for file in &group.files {
-                if let Some(&req_file_ref) = checked_set.get(&file.path) {
-                    checked_in_group.push(req_file_ref);
-                    grouped_checked_files.insert(req_file_ref);
+            match unchecked.first() {
+                Some(original) => {
+                    for path in checked {
+                        link_plans.push((original.to_string(), path.to_string()));
+                    }
                 }
-            }
-
-            // need at least 2 checked files in the group to link
-            if checked_in_group.len() < 2 {
-                continue;
-            }
-
-            // first checked file is the original, rest get linked to it
-            let original = checked_in_group[0];
-
-            for &file_path in &checked_in_group[1..] {
-                link_plans.push((original.clone(), file_path.clone()));
+                None => {
+                    for path in checked {
+                        failed.push(FailedLink {
+                            path: path.to_string(),
+                            error: "All files in this group are checked, leave one unchecked to link to"
+                                .to_string(),
+                        });
+                    }
+                }
             }
         }
     };
 
     // 2. identify requested files that weren't even in the scan results
     for file in &request.files {
-        if !grouped_checked_files.contains(file) {
+        if !grouped_checked_files.contains(file.as_str()) {
             failed.push(FailedLink {
                 path: file.clone(),
                 error: "File not found in scan results".to_string(),
@@ -234,25 +236,96 @@ pub async fn link_files(
     }
 
     // 4. update the backend state
-    if !linked.is_empty() || !failed.is_empty() {
+    if !linked.is_empty() {
+        let linked_set: HashSet<&str> = linked.iter().map(String::as_str).collect();
         let mut persistent = state.persistent.lock().unwrap();
-        let mut changed = false;
         if let Some(tool) = persistent.tools.get_mut(&request.tool_id) {
-            let old_checked_len = tool.checked_files.len();
-            tool.checked_files.retain(|p| !checked_set.contains(p));
-            changed = tool.checked_files.len() != old_checked_len;
-
-            if !linked.is_empty() {
-                let linked_set: HashSet<&str> = linked.iter().map(String::as_str).collect();
-                tool.remove_files(&request.tool_id, &linked_set);
-                changed = true;
+            tool.remove_files(&request.tool_id, &linked_set);
+            if let Err(e) = state::save_state(&state.state_path, &persistent) {
+                log::error!("Failed to save state after linking files: {e}");
             }
-        }
-
-        if changed && let Err(e) = state::save_state(&state.state_path, &persistent) {
-            log::error!("Failed to save state after linking files: {e}");
         }
     }
 
     (StatusCode::OK, Json(LinkResponse { linked, failed }))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::models::{FileGroup, ScanResults, ScannedFile};
+    use crate::state::ToolState;
+    use std::os::unix::fs::MetadataExt;
+
+    fn file(path: &std::path::Path) -> ScannedFile {
+        ScannedFile {
+            path: path.to_string_lossy().to_string(),
+            modified_date: None,
+            dimensions: None,
+            similarity: None,
+            size: Some(4),
+            exif_tags: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn links_checked_files_to_an_unchecked_file() {
+        let dir = std::env::temp_dir().join(format!("czkawka-link-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let paths: Vec<_> = ["a", "b", "c", "d"].iter().map(|n| dir.join(n)).collect();
+        for path in &paths {
+            std::fs::write(path, "same").unwrap();
+        }
+        let groups = vec![
+            FileGroup {
+                size: 4,
+                hash: String::new(),
+                files: vec![file(&paths[0]), file(&paths[1])],
+            },
+            FileGroup {
+                size: 4,
+                hash: String::new(),
+                files: vec![file(&paths[2]), file(&paths[3])],
+            },
+        ];
+        let state = Arc::new(AppState {
+            scans: Default::default(),
+            persistent: Default::default(),
+            state_path: dir.join("state.json"),
+        });
+        state.persistent.lock().unwrap().tools.insert(
+            "duplicates".to_string(),
+            ToolState {
+                results: Some(ScanResults {
+                    total_groups: 2,
+                    total_items: 4,
+                    wasted_bytes: 8,
+                    scanning_time_ms: 0,
+                    groups,
+                }),
+                ..Default::default()
+            },
+        );
+        let checked = [&paths[1], &paths[2], &paths[3]];
+        let request = LinkRequest {
+            tool_id: "duplicates".to_string(),
+            link_type: LinkType::Hard,
+            files: checked
+                .iter()
+                .map(|p| p.to_string_lossy().to_string())
+                .collect(),
+        };
+
+        let (_, Json(response)) = link_files(State(Arc::clone(&state)), Json(request)).await;
+
+        assert_eq!(
+            response.linked,
+            vec![paths[1].to_string_lossy().to_string()]
+        );
+        assert_eq!(response.failed.len(), 2);
+        let inode = |p: &std::path::Path| std::fs::metadata(p).unwrap().ino();
+        assert_eq!(inode(&paths[0]), inode(&paths[1]));
+        assert_ne!(inode(&paths[2]), inode(&paths[3]));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

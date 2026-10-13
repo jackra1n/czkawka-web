@@ -426,9 +426,7 @@
 				link_type: type,
 				files,
 			});
-			for (const path of files) {
-				checkedFiles.delete(path);
-			}
+			for (const path of res.linked) checkedFiles.delete(path);
 			selectedFile = null;
 			selectedFileSize = 0;
 			toolSelections[activeTool] = { path: null, size: 0 };
