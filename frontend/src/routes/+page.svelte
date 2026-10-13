@@ -260,7 +260,8 @@
 		scanProgress = null;
 		scanError = tool.error ?? '';
 		scanId = tool.scan_id ?? '';
-		checkedFiles = new SvelteSet(tool.checked_files ?? []);
+		const resultPaths = new Set(scanResults?.groups.flatMap((g) => g.files.map((f) => f.path)));
+		checkedFiles = new SvelteSet(tool.checked_files?.filter((p) => resultPaths.has(p)));
 		selectedFileSize = selectedFile && scanResults ? groupSizeFor(selectedFile) : 0;
 		if (scanState === 'running' && scanId) {
 			poll();

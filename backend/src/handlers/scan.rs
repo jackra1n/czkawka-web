@@ -41,6 +41,7 @@ pub async fn start_scan(
         tool.scan_id = Some(scan_id.clone());
         tool.results = None;
         tool.error = None;
+        tool.checked_files.clear();
         if let Err(e) = state::save_state(&state.state_path, &persistent) {
             log::error!("Failed to save state at scan start: {e}");
         }
