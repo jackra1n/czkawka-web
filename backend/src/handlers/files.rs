@@ -15,8 +15,10 @@ use crate::models::{
     AppState, DeleteRequest, DeleteResponse, FailedDeletion, FailedLink, FileQuery, LinkRequest,
     LinkResponse, LinkType,
 };
-use crate::state;
+use crate::state::{self, ToolState};
 use czkawka_core::common::{make_file_symlink, make_hard_link};
+
+pub const NOT_IN_RESULTS: &str = "File not found in scan results";
 
 pub async fn delete_files(
     State(state): State<Arc<AppState>>,
@@ -26,7 +28,30 @@ pub async fn delete_files(
     let mut missing = Vec::new();
     let mut failed = Vec::new();
 
-    for path in &request.files {
+    let files: Vec<String> = {
+        let persistent = state.persistent.lock().unwrap();
+        let known = persistent
+            .tools
+            .get(&request.tool_id)
+            .map(ToolState::result_paths)
+            .unwrap_or_default();
+        request
+            .files
+            .into_iter()
+            .filter(|path| {
+                let found = known.contains(path.as_str());
+                if !found {
+                    failed.push(FailedDeletion {
+                        path: path.clone(),
+                        error: NOT_IN_RESULTS.to_string(),
+                    });
+                }
+                found
+            })
+            .collect()
+    };
+
+    for path in &files {
         let path_buf = std::path::PathBuf::from(path);
         let res = if path_buf.is_dir() {
             tokio::fs::remove_dir(path).await
@@ -182,7 +207,7 @@ pub async fn link_files(
         if !grouped_checked_files.contains(file.as_str()) {
             failed.push(FailedLink {
                 path: file.clone(),
-                error: "File not found in scan results".to_string(),
+                error: NOT_IN_RESULTS.to_string(),
             });
         }
     }

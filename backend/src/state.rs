@@ -48,6 +48,15 @@ impl ToolState {
             results.remove_files(removed, min_group_size(tool_id));
         }
     }
+
+    pub fn result_paths(&self) -> HashSet<&str> {
+        self.results
+            .iter()
+            .flat_map(|r| &r.groups)
+            .flat_map(|g| &g.files)
+            .map(|f| f.path.as_str())
+            .collect()
+    }
 }
 
 fn default_idle() -> String {
