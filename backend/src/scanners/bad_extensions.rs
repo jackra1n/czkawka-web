@@ -7,6 +7,16 @@ use czkawka_core::tools::bad_extensions::{BadExtensions, BadExtensionsParameters
 use crate::models::{FileGroup, ScanRequest, ScanResults, ScannedFile};
 use crate::scanners::configure_common_data;
 
+const EXTENSION_SEPARATOR: &str = " -> ";
+
+pub fn proper_extension(file: &ScannedFile) -> Option<&str> {
+    let (_, proper) = file
+        .similarity
+        .as_deref()?
+        .rsplit_once(EXTENSION_SEPARATOR)?;
+    Some(proper)
+}
+
 pub fn run(
     request: ScanRequest,
     progress_sender: &Sender<ProgressData>,
@@ -35,7 +45,7 @@ pub fn run(
             None
         };
         let similarity = Some(format!(
-            "{} -> {}",
+            "{}{EXTENSION_SEPARATOR}{}",
             if entry.current_extension.is_empty() {
                 "(none)"
             } else {

@@ -10,6 +10,7 @@ use czkawka_core::tools::exif_remover::core::{clean_exif_tags, extract_exif_tags
 
 use crate::handlers::files::{NOT_IN_RESULTS, partition_result_files};
 use crate::models::{AppState, FailedFix, FixRequest, FixResponse, ScannedFile};
+use crate::scanners::bad_extensions::proper_extension;
 use crate::state;
 
 pub async fn fix_files(
@@ -79,7 +80,7 @@ fn fix_all(request: &FixRequest, files: Vec<ScannedFile>) -> (Vec<String>, Vec<F
         let result = match request.tool_id.as_str() {
             "exif-remover" => fix_exif(&file.path),
             "bad-names" => fix_bad_name(&file.path, &name_issues),
-            _ => fix_bad_extension(&file.path),
+            _ => fix_bad_extension(&file),
         };
         match result {
             Ok(()) => fixed.push(file.path),
@@ -139,19 +140,15 @@ fn fix_bad_name(path: &str, checked_issues: &NameIssues) -> Result<(), String> {
     Ok(())
 }
 
-fn fix_bad_extension(path: &str) -> Result<(), String> {
-    let kind = infer::get_from_path(path)
-        .map_err(|e| format!("Failed to read file: {e}"))?
-        .ok_or_else(|| "Could not infer file type".to_string())?;
-    let proper_ext = kind.extension();
-    let current_ext = Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("");
+fn fix_bad_extension(file: &ScannedFile) -> Result<(), String> {
+    let proper_ext = proper_extension(file)
+        .ok_or_else(|| "Missing scanned extension, rescan to fix this file".to_string())?;
+    let path = Path::new(&file.path);
+    let current_ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     if current_ext.eq_ignore_ascii_case(proper_ext) {
         return Ok(());
     }
-    let new_path = Path::new(path).with_extension(proper_ext);
+    let new_path = path.with_extension(proper_ext);
     if new_path.exists() {
         return Err(format!(
             "Target file already exists: {}",
