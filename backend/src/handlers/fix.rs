@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -7,85 +8,109 @@ use czkawka_core::tools::bad_names::NameIssues;
 use czkawka_core::tools::bad_names::core::check_and_generate_new_name;
 use czkawka_core::tools::exif_remover::core::{clean_exif_tags, extract_exif_tags_public};
 
-use crate::models::{AppState, FailedFix, FixRequest, FixResponse};
+use crate::handlers::files::{NOT_IN_RESULTS, partition_result_files};
+use crate::models::{AppState, FailedFix, FixRequest, FixResponse, ScannedFile};
+use crate::state;
 
 pub async fn fix_files(
-    State(_state): State<Arc<AppState>>,
+    State(state): State<Arc<AppState>>,
     Json(request): Json<FixRequest>,
 ) -> (StatusCode, Json<FixResponse>) {
-    let mut fixed = Vec::new();
-    let mut failed = Vec::new();
+    if !matches!(
+        request.tool_id.as_str(),
+        "exif-remover" | "bad-names" | "bad-extensions"
+    ) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(FixResponse {
+                fixed: vec![],
+                failed: vec![FailedFix {
+                    path: String::new(),
+                    error: format!("Unsupported fix tool_id: {}", request.tool_id),
+                }],
+            }),
+        );
+    }
 
-    match request.tool_id.as_str() {
-        "exif-remover" => {
-            for path in &request.files {
-                match fix_exif(path) {
-                    Ok(()) => fixed.push(path.clone()),
-                    Err(e) => failed.push(FailedFix {
-                        path: path.clone(),
-                        error: e,
-                    }),
-                }
-            }
+    let (files, unknown) = partition_result_files(&state, &request.tool_id, &request.files);
+    let mut failed: Vec<FailedFix> = unknown
+        .into_iter()
+        .map(|path| FailedFix {
+            path,
+            error: NOT_IN_RESULTS.to_string(),
+        })
+        .collect();
+
+    let tool_id = request.tool_id.clone();
+    let fixed = match tokio::task::spawn_blocking(move || fix_all(&request, files)).await {
+        Ok((fixed, mut fix_failed)) => {
+            failed.append(&mut fix_failed);
+            fixed
         }
-        "bad-names" => {
-            let checked_issues = NameIssues {
-                uppercase_extension: request.bad_name_uppercase_extension.unwrap_or(true),
-                emoji_used: request.bad_name_emoji.unwrap_or(true),
-                space_at_start_or_end: request.bad_name_spaces.unwrap_or(true),
-                non_ascii_graphical: request.bad_name_non_ascii.unwrap_or(true),
-                restricted_charset_allowed: if request.bad_name_restricted_charset.unwrap_or(false)
-                {
-                    let chars: Vec<char> = request
-                        .bad_name_allowed_chars
-                        .as_deref()
-                        .unwrap_or("_- .")
-                        .chars()
-                        .collect();
-                    Some(chars)
-                } else {
-                    None
-                },
-                remove_duplicated_non_alphanumeric: request
-                    .bad_name_dedupe_non_alnum
-                    .unwrap_or(false),
-            };
-            for path in &request.files {
-                match fix_bad_name(path, &checked_issues) {
-                    Ok(()) => fixed.push(path.clone()),
-                    Err(e) => failed.push(FailedFix {
-                        path: path.clone(),
-                        error: e,
-                    }),
-                }
-            }
+        Err(e) => {
+            log::error!("Fix task failed: {e}");
+            failed.push(FailedFix {
+                path: String::new(),
+                error: format!("Internal task error: {e}"),
+            });
+            Vec::new()
         }
-        "bad-extensions" => {
-            for path in &request.files {
-                match fix_bad_extension(path) {
-                    Ok(()) => fixed.push(path.clone()),
-                    Err(e) => failed.push(FailedFix {
-                        path: path.clone(),
-                        error: e,
-                    }),
-                }
+    };
+
+    if !fixed.is_empty() {
+        let fixed_set: HashSet<&str> = fixed.iter().map(String::as_str).collect();
+        let mut persistent = state.persistent.lock().unwrap();
+        if let Some(tool) = persistent.tools.get_mut(&tool_id) {
+            tool.remove_files(&tool_id, &fixed_set);
+            if let Err(e) = state::save_state(&state.state_path, &persistent) {
+                log::error!("Failed to save state after fixing files: {e}");
             }
-        }
-        _ => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(FixResponse {
-                    fixed,
-                    failed: vec![FailedFix {
-                        path: String::new(),
-                        error: format!("Unsupported fix tool_id: {}", request.tool_id),
-                    }],
-                }),
-            );
         }
     }
 
     (StatusCode::OK, Json(FixResponse { fixed, failed }))
+}
+
+fn fix_all(request: &FixRequest, files: Vec<ScannedFile>) -> (Vec<String>, Vec<FailedFix>) {
+    let name_issues = name_issues(request);
+    let mut fixed = Vec::new();
+    let mut failed = Vec::new();
+    for file in files {
+        let result = match request.tool_id.as_str() {
+            "exif-remover" => fix_exif(&file.path),
+            "bad-names" => fix_bad_name(&file.path, &name_issues),
+            _ => fix_bad_extension(&file.path),
+        };
+        match result {
+            Ok(()) => fixed.push(file.path),
+            Err(error) => failed.push(FailedFix {
+                path: file.path,
+                error,
+            }),
+        }
+    }
+    (fixed, failed)
+}
+
+fn name_issues(request: &FixRequest) -> NameIssues {
+    NameIssues {
+        uppercase_extension: request.bad_name_uppercase_extension.unwrap_or(true),
+        emoji_used: request.bad_name_emoji.unwrap_or(true),
+        space_at_start_or_end: request.bad_name_spaces.unwrap_or(true),
+        non_ascii_graphical: request.bad_name_non_ascii.unwrap_or(true),
+        restricted_charset_allowed: if request.bad_name_restricted_charset.unwrap_or(false) {
+            let chars: Vec<char> = request
+                .bad_name_allowed_chars
+                .as_deref()
+                .unwrap_or("_- .")
+                .chars()
+                .collect();
+            Some(chars)
+        } else {
+            None
+        },
+        remove_duplicated_non_alphanumeric: request.bad_name_dedupe_non_alnum.unwrap_or(false),
+    }
 }
 
 fn fix_exif(path: &str) -> Result<(), String> {

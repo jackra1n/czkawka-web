@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -13,9 +13,9 @@ use tower_http::services::ServeFile;
 
 use crate::models::{
     AppState, DeleteRequest, DeleteResponse, FailedDeletion, FailedLink, FileQuery, LinkRequest,
-    LinkResponse, LinkType,
+    LinkResponse, LinkType, ScannedFile,
 };
-use crate::state::{self, ToolState};
+use crate::state;
 use czkawka_core::common::{
     make_file_symlink, make_hard_link, remove_folder_if_contains_only_empty_folders,
 };
@@ -30,28 +30,12 @@ pub async fn delete_files(
     let mut missing = Vec::new();
     let mut failed = Vec::new();
 
-    let files: Vec<String> = {
-        let persistent = state.persistent.lock().unwrap();
-        let known = persistent
-            .tools
-            .get(&request.tool_id)
-            .map(ToolState::result_paths)
-            .unwrap_or_default();
-        request
-            .files
-            .into_iter()
-            .filter(|path| {
-                let found = known.contains(path.as_str());
-                if !found {
-                    failed.push(FailedDeletion {
-                        path: path.clone(),
-                        error: NOT_IN_RESULTS.to_string(),
-                    });
-                }
-                found
-            })
-            .collect()
-    };
+    let (files, unknown) = partition_result_files(&state, &request.tool_id, &request.files);
+    failed.extend(unknown.into_iter().map(|path| FailedDeletion {
+        path,
+        error: NOT_IN_RESULTS.to_string(),
+    }));
+    let files: Vec<String> = files.into_iter().map(|f| f.path).collect();
 
     let outcomes = match tokio::task::spawn_blocking(move || {
         files
@@ -117,6 +101,32 @@ pub async fn delete_files(
             failed,
         }),
     )
+}
+
+pub fn partition_result_files(
+    state: &AppState,
+    tool_id: &str,
+    paths: &[String],
+) -> (Vec<ScannedFile>, Vec<String>) {
+    let persistent = state.persistent.lock().unwrap();
+    let known: HashMap<&str, &ScannedFile> = persistent
+        .tools
+        .get(tool_id)
+        .and_then(|t| t.results.as_ref())
+        .into_iter()
+        .flat_map(|r| &r.groups)
+        .flat_map(|g| &g.files)
+        .map(|f| (f.path.as_str(), f))
+        .collect();
+    let mut found = Vec::new();
+    let mut unknown = Vec::new();
+    for path in paths {
+        match known.get(path.as_str()) {
+            Some(file) => found.push((*file).clone()),
+            None => unknown.push(path.clone()),
+        }
+    }
+    (found, unknown)
 }
 
 enum DeleteOutcome {
