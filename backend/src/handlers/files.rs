@@ -16,7 +16,9 @@ use crate::models::{
     LinkResponse, LinkType,
 };
 use crate::state::{self, ToolState};
-use czkawka_core::common::{make_file_symlink, make_hard_link};
+use czkawka_core::common::{
+    make_file_symlink, make_hard_link, remove_folder_if_contains_only_empty_folders,
+};
 
 pub const NOT_IN_RESULTS: &str = "File not found in scan results";
 
@@ -51,29 +53,40 @@ pub async fn delete_files(
             .collect()
     };
 
-    for path in &files {
-        let path_buf = std::path::PathBuf::from(path);
-        let res = if path_buf.is_dir() {
-            tokio::fs::remove_dir(path).await
-        } else {
-            tokio::fs::remove_file(path).await
-        };
-        match res {
-            Ok(()) => {
-                deleted.push(path.clone());
-            }
+    let outcomes = match tokio::task::spawn_blocking(move || {
+        files
+            .into_iter()
+            .map(|path| {
+                let outcome = delete_path(&path);
+                (path, outcome)
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    {
+        Ok(outcomes) => outcomes,
+        Err(e) => {
+            log::error!("Delete task failed: {e}");
+            failed.push(FailedDeletion {
+                path: String::new(),
+                error: format!("Internal task error: {e}"),
+            });
+            Vec::new()
+        }
+    };
+
+    for (path, outcome) in outcomes {
+        match outcome {
+            DeleteOutcome::Deleted => deleted.push(path),
             // The file is already gone, which is the outcome we wanted anyway.
             // Treat it as success so the stale entry gets cleared from results.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            DeleteOutcome::Missing => {
                 log::info!("Already gone, clearing from results: {path}");
-                missing.push(path.clone());
+                missing.push(path);
             }
-            Err(e) => {
-                log::warn!("Failed to delete {path}: {e}");
-                failed.push(FailedDeletion {
-                    path: path.clone(),
-                    error: e.to_string(),
-                });
+            DeleteOutcome::Failed(error) => {
+                log::warn!("Failed to delete {path}: {error}");
+                failed.push(FailedDeletion { path, error });
             }
         }
     }
@@ -104,6 +117,29 @@ pub async fn delete_files(
             failed,
         }),
     )
+}
+
+enum DeleteOutcome {
+    Deleted,
+    Missing,
+    Failed(String),
+}
+
+fn delete_path(path: &str) -> DeleteOutcome {
+    let metadata = match std::fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return DeleteOutcome::Missing,
+        Err(e) => return DeleteOutcome::Failed(e.to_string()),
+    };
+    let result = if metadata.is_dir() {
+        remove_folder_if_contains_only_empty_folders(path, false)
+    } else {
+        std::fs::remove_file(path).map_err(|e| e.to_string())
+    };
+    match result {
+        Ok(()) => DeleteOutcome::Deleted,
+        Err(e) => DeleteOutcome::Failed(e),
+    }
 }
 
 pub async fn serve_file(
@@ -291,6 +327,39 @@ mod tests {
             size: Some(4),
             exif_tags: None,
         }
+    }
+
+    #[test]
+    fn deletes_nested_empty_folders_and_directory_symlinks() {
+        let dir =
+            std::env::temp_dir().join(format!("czkawka-delete-test-{}", uuid::Uuid::new_v4()));
+        let empty = dir.join("empty");
+        let full = dir.join("full");
+        let link = dir.join("link");
+        std::fs::create_dir_all(empty.join("nested")).unwrap();
+        std::fs::create_dir_all(&full).unwrap();
+        std::fs::write(full.join("file"), "data").unwrap();
+        std::os::unix::fs::symlink(&full, &link).unwrap();
+
+        assert!(matches!(
+            delete_path(empty.to_str().unwrap()),
+            DeleteOutcome::Deleted
+        ));
+        assert!(!empty.exists());
+        assert!(matches!(
+            delete_path(link.to_str().unwrap()),
+            DeleteOutcome::Deleted
+        ));
+        assert!(full.join("file").exists());
+        assert!(matches!(
+            delete_path(full.to_str().unwrap()),
+            DeleteOutcome::Failed(_)
+        ));
+        assert!(matches!(
+            delete_path(empty.to_str().unwrap()),
+            DeleteOutcome::Missing
+        ));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]
