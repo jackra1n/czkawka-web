@@ -271,6 +271,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn scan_of_missing_directory_reports_error() {
+        let state = test_state();
+        let directory = state.state_path.parent().expect("test directory");
+        let request = serde_json::from_value(serde_json::json!({
+            "tool_id": "big-files",
+            "directories": [directory.join("missing")],
+        }))
+        .expect("valid scan request");
+        let (_, Json(started)) = start_scan(State(Arc::clone(&state)), Json(request)).await;
+
+        let response = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let (_, Json(response)) =
+                    get_scan_status(State(Arc::clone(&state)), Path(started.id.clone())).await;
+                if response.status != "running" {
+                    break response;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("scan must reach a terminal state");
+
+        assert_eq!(response.status, "error");
+        assert!(response.error.is_some());
+        std::fs::remove_dir_all(directory).expect("remove test directory");
+    }
+
+    #[tokio::test]
     async fn panicking_worker_publishes_and_persists_error() {
         let state = test_state();
         let scan_id = Uuid::new_v4().to_string();

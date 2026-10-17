@@ -1,6 +1,5 @@
 use crossbeam_channel::Sender;
 use czkawka_core::common::progress_data::ProgressData;
-use czkawka_core::common::traits::Search;
 use czkawka_core::re_exported::{FilterType, HashAlg};
 use czkawka_core::tools::similar_images::core::get_string_from_similarity;
 use czkawka_core::tools::similar_images::{
@@ -8,7 +7,7 @@ use czkawka_core::tools::similar_images::{
 };
 
 use crate::models::{FileGroup, ScanRequest, ScanResults, ScannedFile};
-use crate::scanners::configure_common_data;
+use crate::scanners::{configure_common_data, search};
 
 fn parse_hash_alg(s: &str) -> Result<HashAlg, String> {
     match s.to_lowercase().as_str() {
@@ -74,7 +73,7 @@ pub fn run(
     let mut finder = SimilarImages::new(params);
     configure_common_data(&mut finder, &request);
 
-    finder.search(&stop_flag, Some(progress_sender));
+    search(&mut finder, &stop_flag, progress_sender)?;
 
     let info = finder.get_information();
     let similar_vectors = finder.get_similar_images();

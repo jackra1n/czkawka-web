@@ -1,11 +1,10 @@
 use crossbeam_channel::Sender;
 use czkawka_core::common::model::CheckingMethod;
 use czkawka_core::common::progress_data::ProgressData;
-use czkawka_core::common::traits::Search;
 use czkawka_core::tools::same_music::{MusicSimilarity, SameMusic, SameMusicParameters};
 
 use crate::models::{FileGroup, ScanRequest, ScanResults, ScannedFile};
-use crate::scanners::configure_common_data;
+use crate::scanners::{configure_common_data, search};
 
 pub fn run(
     request: ScanRequest,
@@ -36,7 +35,7 @@ pub fn run(
     let mut finder = SameMusic::new(params);
     configure_common_data(&mut finder, &request);
 
-    finder.search(&stop_flag, Some(progress_sender));
+    search(&mut finder, &stop_flag, progress_sender)?;
 
     let info = finder.get_information();
     let groups = finder.get_duplicated_music_entries();

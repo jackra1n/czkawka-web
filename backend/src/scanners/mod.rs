@@ -1,4 +1,8 @@
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use crossbeam_channel::Sender;
 
 use czkawka_core::common::model::CheckingMethod;
 use czkawka_core::common::progress_data::{
@@ -6,6 +10,7 @@ use czkawka_core::common::progress_data::{
     SimilarImagesStage, SimilarVideosStage, ToolStage, VideoOptimizerStage,
 };
 use czkawka_core::common::tool_data::{CommonData, DeleteMethod};
+use czkawka_core::common::traits::Search;
 
 use crate::models::{ScanProgress, ScanRequest, SharedProgress};
 
@@ -50,6 +55,18 @@ pub fn configure_common_data<T: CommonData>(tool: &mut T, request: &ScanRequest)
     tool.set_delete_method(DeleteMethod::None);
     tool.set_dry_run(true);
     tool.set_hide_hard_links(request.hide_hard_links);
+}
+
+pub fn search<T: Search + CommonData>(
+    finder: &mut T,
+    stop_flag: &Arc<AtomicBool>,
+    progress_sender: &Sender<ProgressData>,
+) -> Result<(), String> {
+    finder.search(stop_flag, Some(progress_sender));
+    match &finder.get_text_messages().critical {
+        Some(error) => Err(error.clone()),
+        None => Ok(()),
+    }
 }
 
 pub fn stage_label(stage: ToolStage) -> String {

@@ -1,10 +1,9 @@
 use crossbeam_channel::Sender;
 use czkawka_core::common::progress_data::ProgressData;
-use czkawka_core::common::traits::Search;
 use czkawka_core::tools::empty_files::{EmptyFiles, EmptyFilesParameters};
 
 use crate::models::{FileGroup, ScanRequest, ScanResults, ScannedFile};
-use crate::scanners::configure_common_data;
+use crate::scanners::{configure_common_data, search};
 
 pub fn run(
     request: ScanRequest,
@@ -14,7 +13,7 @@ pub fn run(
     let mut finder = EmptyFiles::new(EmptyFilesParameters::default());
     configure_common_data(&mut finder, &request);
 
-    finder.search(&stop_flag, Some(progress_sender));
+    search(&mut finder, &stop_flag, progress_sender)?;
 
     let info = finder.get_information();
     let empty_list = finder.get_empty_files();
