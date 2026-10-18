@@ -9,7 +9,6 @@ use axum::{
 };
 use czkawka_core::common::config_cache_path::set_config_cache_path;
 use tokio::net::TcpListener;
-use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
 
 mod handlers;
@@ -88,7 +87,6 @@ async fn main() {
             ServeDir::new(&frontend_build_dir)
                 .fallback(ServeFile::new(frontend_build_dir.join("index.html"))),
         )
-        .layer(CorsLayer::permissive())
         .with_state(app_state);
 
     let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();
