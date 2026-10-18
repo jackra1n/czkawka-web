@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::{
     Json,
     extract::{Query, Request, State},
-    http::StatusCode,
+    http::{HeaderValue, StatusCode, header},
     response::IntoResponse,
 };
 use tower::ServiceExt;
@@ -164,7 +164,19 @@ pub async fn serve_file(
 
     let service = ServeFile::new(path);
     match service.oneshot(req).await {
-        Ok(res) => Ok(res.into_response()),
+        Ok(res) => {
+            let mut res = res.into_response();
+            let headers = res.headers_mut();
+            headers.insert(
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            );
+            headers.insert(
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static("sandbox"),
+            );
+            Ok(res)
+        }
         Err(err) => {
             log::error!("Failed to serve file: {:?}", err);
             Err((
