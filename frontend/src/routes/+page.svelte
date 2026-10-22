@@ -125,16 +125,32 @@
 		return 0;
 	}
 
-	function removeFromResults(paths: string[]) {
-		if (!scanResults) return;
-		for (const group of scanResults.groups) {
-			group.files = group.files.filter((f) => !paths.includes(f.path));
+	function pruneResults(results: ScanResultsType, removed: Set<string>, minSize: number) {
+		for (const group of results.groups) {
+			group.files = group.files.filter((f) => !removed.has(f.path));
 		}
-		const minSize = SINGLE_FILE_TOOLS.has(activeTool) ? 1 : 2;
-		scanResults.groups = scanResults.groups.filter((g) => g.files.length >= minSize);
-		scanResults.total_groups = scanResults.groups.length;
-		scanResults.total_items = scanResults.groups.reduce((sum, g) => sum + g.files.length, 0);
-		scanResults.wasted_bytes = scanResults.groups.reduce((sum, g) => sum + g.size * (g.files.length - 1), 0);
+		results.groups = results.groups.filter((g) => g.files.length >= minSize);
+		results.total_groups = results.groups.length;
+		results.total_items = results.groups.reduce((sum, g) => sum + g.files.length, 0);
+		results.wasted_bytes = results.groups.reduce((sum, g) => sum + g.size * (g.files.length - 1), 0);
+	}
+
+	function removeFiles(toolId: string, paths: string[]) {
+		const removed = new Set(paths);
+		const minSize = SINGLE_FILE_TOOLS.has(toolId) ? 1 : 2;
+		toolSelections[toolId] = { path: null, size: 0 };
+		if (toolId !== activeTool) {
+			const tool = backendState?.tools[toolId];
+			if (!tool) return;
+			tool.checked_files = tool.checked_files?.filter((p) => !removed.has(p));
+			if (tool.results) pruneResults(tool.results, removed, minSize);
+			return;
+		}
+		for (const path of removed) checkedFiles.delete(path);
+		if (scanResults) pruneResults(scanResults, removed, minSize);
+		selectedFile = null;
+		selectedFileSize = 0;
+		updateBackendTool();
 	}
 
 	function buildActionNotice(
@@ -375,18 +391,13 @@
 
 	// ---- Actions ----
 	async function handleDelete() {
+		const toolId = activeTool;
 		const files = Array.from(checkedFiles);
 		if (files.length === 0) return;
 		try {
-			const res = await api.deleteFiles(activeTool, files);
+			const res = await api.deleteFiles(toolId, files);
 			// Files already gone from disk are cleared from the list just like deleted ones.
-			const cleared = [...res.deleted, ...res.missing];
-			for (const path of cleared) checkedFiles.delete(path);
-			selectedFile = null;
-			selectedFileSize = 0;
-			toolSelections[activeTool] = { path: null, size: 0 };
-			removeFromResults(cleared);
-			updateBackendTool();
+			removeFiles(toolId, [...res.deleted, ...res.missing]);
 			actionNotice = buildActionNotice('delete', res.failed, res.missing);
 		} catch (err) {
 			actionNotice = {
@@ -397,12 +408,13 @@
 	}
 
 	async function handleFix() {
+		const toolId = activeTool;
 		const files = Array.from(checkedFiles);
 		if (files.length === 0) return;
 		try {
-			const cfg = toolConfigs[activeTool];
+			const cfg = toolConfigs[toolId];
 			const res = await api.fixFiles({
-				tool_id: activeTool,
+				tool_id: toolId,
 				files,
 				bad_name_uppercase_extension: cfg?.bad_name_uppercase_extension,
 				bad_name_emoji: cfg?.bad_name_emoji,
@@ -412,12 +424,7 @@
 				bad_name_allowed_chars: cfg?.bad_name_allowed_chars,
 				bad_name_dedupe_non_alnum: cfg?.bad_name_dedupe_non_alnum,
 			});
-			for (const path of res.fixed) checkedFiles.delete(path);
-			selectedFile = null;
-			selectedFileSize = 0;
-			toolSelections[activeTool] = { path: null, size: 0 };
-			removeFromResults(res.fixed);
-			updateBackendTool();
+			removeFiles(toolId, res.fixed);
 			actionNotice = buildActionNotice('fix', res.failed);
 		} catch (err) {
 			actionNotice = {
@@ -428,20 +435,16 @@
 	}
 
 	async function handleLink(type: 'hard' | 'soft') {
+		const toolId = activeTool;
 		const files = Array.from(checkedFiles);
 		if (files.length === 0) return;
 		try {
 			const res = await api.linkFiles({
-				tool_id: activeTool,
+				tool_id: toolId,
 				link_type: type,
 				files,
 			});
-			for (const path of res.linked) checkedFiles.delete(path);
-			selectedFile = null;
-			selectedFileSize = 0;
-			toolSelections[activeTool] = { path: null, size: 0 };
-			removeFromResults(res.linked);
-			updateBackendTool();
+			removeFiles(toolId, res.linked);
 			actionNotice = buildActionNotice('link', res.failed);
 		} catch (err) {
 			actionNotice = {
