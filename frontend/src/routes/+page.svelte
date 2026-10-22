@@ -57,7 +57,8 @@
 			: null,
 	);
 
-	let intervalId: ReturnType<typeof setInterval>;
+	let pollTimer: ReturnType<typeof setTimeout>;
+	let pollGeneration = 0;
 	let dirsTimeout: ReturnType<typeof setTimeout>;
 	let checkedTimeout: ReturnType<typeof setTimeout>;
 	let pendingCheckedSave: (() => void) | null = null;
@@ -108,7 +109,7 @@
 	}
 
 	onDestroy(() => {
-		clearInterval(intervalId);
+		stopPolling();
 		clearTimeout(dirsTimeout);
 		clearTimeout(checkedTimeout);
 	});
@@ -268,13 +269,13 @@
 		const resultPaths = new Set(scanResults?.groups.flatMap((g) => g.files.map((f) => f.path)));
 		checkedFiles = new SvelteSet(tool.checked_files?.filter((p) => resultPaths.has(p)));
 		selectedFileSize = selectedFile && scanResults ? groupSizeFor(selectedFile) : 0;
-		if (scanState === 'running' && scanId) {
-			poll();
-			intervalId = setInterval(poll, 1000);
+		if ((scanState === 'running' || scanState === 'cancelling') && scanId) {
+			startPolling();
 		}
 	}
 
 	function switchTool(toolId: string) {
+		stopPolling();
 		flushCheckedSave();
 		updateBackendTool();
 		toolSelections[activeTool] = { path: selectedFile, size: selectedFileSize };
@@ -329,45 +330,46 @@
 	}
 
 	// ---- Polling ----
-	async function poll() {
+	function stopPolling() {
+		pollGeneration++;
+		clearTimeout(pollTimer);
+	}
+
+	function startPolling() {
+		stopPolling();
+		poll(pollGeneration);
+	}
+
+	async function poll(generation: number) {
 		if (!scanId) return;
 		try {
 			const res = await api.getScanStatus(scanId);
+			if (generation !== pollGeneration) return;
 			scanError = '';
+			if (res.status === 'running') {
+				scanProgress = res.progress ?? null;
+				pollTimer = setTimeout(() => poll(generation), 1000);
+				return;
+			}
+			scanProgress = null;
 			if (res.status === 'completed') {
 				scanState = 'completed';
-				scanProgress = null;
 				scanResults = res.results ?? null;
-				updateBackendTool();
-				clearInterval(intervalId);
-			} else if (res.status === 'error') {
-				scanState = 'error';
-				scanProgress = null;
-				scanError = res.error ?? 'Unknown error';
-				updateBackendTool();
-				clearInterval(intervalId);
 			} else if (res.status === 'cancelled') {
 				scanState = 'idle';
-				scanProgress = null;
 				scanResults = null;
 				scanId = '';
-				updateBackendTool();
-				clearInterval(intervalId);
-			} else if (res.status === 'not_found') {
+			} else {
 				scanState = 'error';
-				scanProgress = null;
-				scanError = 'Scan not found';
-				updateBackendTool();
-				clearInterval(intervalId);
-			} else if (res.status === 'running') {
-				scanProgress = res.progress ?? null;
+				scanError = res.status === 'not_found' ? 'Scan not found' : (res.error ?? 'Unknown error');
 			}
+			updateBackendTool();
 		} catch (err) {
+			if (generation !== pollGeneration) return;
 			scanState = 'error';
 			scanProgress = null;
 			scanError = err instanceof Error ? err.message : 'Failed to fetch status';
 			updateBackendTool();
-			clearInterval(intervalId);
 		}
 	}
 
@@ -462,31 +464,38 @@
 		scanProgress = null;
 		selectedFile = null;
 		selectedFileSize = 0;
+		const toolId = activeTool;
 		try {
 			const res = await api.startScan(payload);
+			if (toolId !== activeTool) {
+				if (backendState) backendState.tools[toolId] = { status: 'running', scan_id: res.id };
+				return;
+			}
 			scanId = res.id;
 			updateBackendTool();
-			poll();
-			intervalId = setInterval(poll, 1000);
+			startPolling();
 		} catch (err) {
+			const error = err instanceof Error ? err.message : 'Failed to start scan';
+			if (toolId !== activeTool) {
+				if (backendState) backendState.tools[toolId] = { status: 'error', error };
+				return;
+			}
 			scanState = 'error';
-			scanError = err instanceof Error ? err.message : 'Failed to start scan';
+			scanError = error;
 			updateBackendTool();
 		}
 	}
 
 	async function cancelScan() {
 		if (!scanId) return;
+		const toolId = activeTool;
+		scanState = 'cancelling';
+		updateBackendTool();
 		try {
-			scanState = 'cancelling';
-			updateBackendTool();
 			await api.cancelScan(scanId);
 		} catch (err) {
 			console.error('Failed to cancel scan:', err);
-			scanState = 'error';
-			scanError = err instanceof Error ? err.message : 'Failed to cancel scan';
-			updateBackendTool();
-			clearInterval(intervalId);
+			if (toolId === activeTool) startPolling();
 		}
 	}
 
