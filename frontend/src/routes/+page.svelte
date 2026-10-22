@@ -60,6 +60,7 @@
 	let intervalId: ReturnType<typeof setInterval>;
 	let dirsTimeout: ReturnType<typeof setTimeout>;
 	let checkedTimeout: ReturnType<typeof setTimeout>;
+	let pendingCheckedSave: (() => void) | null = null;
 
 	const SINGLE_FILE_TOOLS = new Set([
 		'empty-folders',
@@ -95,12 +96,16 @@
 		if (!stateLoaded) return;
 		const toolId = activeTool;
 		const files = Array.from(checkedFiles);
+		pendingCheckedSave = () => api.updateToolState(toolId, files).catch(console.error);
 		clearTimeout(checkedTimeout);
-		checkedTimeout = setTimeout(() => {
-			api.updateToolState(toolId, files).catch(console.error);
-		}, 500);
-		return () => clearTimeout(checkedTimeout);
+		checkedTimeout = setTimeout(flushCheckedSave, 500);
 	});
+
+	function flushCheckedSave() {
+		clearTimeout(checkedTimeout);
+		pendingCheckedSave?.();
+		pendingCheckedSave = null;
+	}
 
 	onDestroy(() => {
 		clearInterval(intervalId);
@@ -270,6 +275,8 @@
 	}
 
 	function switchTool(toolId: string) {
+		flushCheckedSave();
+		updateBackendTool();
 		toolSelections[activeTool] = { path: selectedFile, size: selectedFileSize };
 		actionNotice = null;
 		activeTool = toolId;
