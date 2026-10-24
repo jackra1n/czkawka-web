@@ -240,8 +240,8 @@
 		try {
 			const state = await api.getState();
 			backendState = state;
-			includedDirs = state.directories.included;
-			excludedDirs = state.directories.excluded;
+			includedDirs = [...new Set(state.directories.included)];
+			excludedDirs = [...new Set(state.directories.excluded)];
 			excludedItems = state.directories.excluded_items;
 
 			try {
@@ -311,8 +311,8 @@
 
 	function handleModalSelect(path: string) {
 		if (modalTarget === 'include') {
-			includedDirs = [...includedDirs, path];
-		} else {
+			if (!includedDirs.includes(path)) includedDirs = [...includedDirs, path];
+		} else if (!excludedDirs.includes(path)) {
 			excludedDirs = [...excludedDirs, path];
 		}
 	}
