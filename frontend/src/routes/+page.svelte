@@ -257,10 +257,11 @@
 			}
 
 			restoreToolState(activeTool);
+			stateLoaded = true;
 		} catch (err) {
 			console.error('Failed to load state:', err);
-		} finally {
-			stateLoaded = true;
+			scanState = 'error';
+			scanError = `Failed to load saved state, reload to try again: ${err instanceof Error ? err.message : err}`;
 		}
 	}
 
