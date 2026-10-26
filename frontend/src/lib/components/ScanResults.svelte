@@ -270,7 +270,7 @@
 		for (let gi = 0; gi < results.groups.length; gi++) {
 			const group = results.groups[gi];
 			for (const file of group.files) {
-				items.push({ type: 'file', file, size: group.size });
+				items.push({ type: 'file', file, size: file.size ?? group.size });
 			}
 			if (showSeparators && gi < results.groups.length - 1) {
 				items.push({ type: 'separator' });

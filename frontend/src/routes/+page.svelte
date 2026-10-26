@@ -115,11 +115,11 @@
 	});
 
 	// ---- Helpers ----
-	function groupSizeFor(path: string): number {
+	function fileSizeFor(path: string): number {
 		if (!scanResults) return 0;
 		for (const group of scanResults.groups) {
 			for (const file of group.files) {
-				if (file.path === path) return group.size;
+				if (file.path === path) return file.size ?? group.size;
 			}
 		}
 		return 0;
@@ -285,7 +285,7 @@
 		scanId = tool.scan_id ?? '';
 		const resultPaths = new Set(scanResults?.groups.flatMap((g) => g.files.map((f) => f.path)));
 		checkedFiles = new SvelteSet(tool.checked_files?.filter((p) => resultPaths.has(p)));
-		selectedFileSize = selectedFile && scanResults ? groupSizeFor(selectedFile) : 0;
+		selectedFileSize = selectedFile && scanResults ? fileSizeFor(selectedFile) : 0;
 		if ((scanState === 'running' || scanState === 'cancelling') && scanId) {
 			startPolling();
 		}

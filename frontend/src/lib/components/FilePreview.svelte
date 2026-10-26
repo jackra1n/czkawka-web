@@ -60,6 +60,7 @@
 	let compareUrl = $derived(compareTarget ? getFileUrl(compareTarget) : '');
 
 	let selectedFileDims = $derived(groupFiles.find((f) => f.path === selectedFile)?.dimensions ?? '');
+	let compareFileSize = $derived(groupFiles.find((f) => f.path === compareTarget)?.size ?? 0);
 	let compareFileDims = $derived(
 		compareTarget ? (groupFiles.find((f) => f.path === compareTarget)?.dimensions ?? '') : '',
 	);
@@ -330,6 +331,7 @@
 						{compareUrl}
 						compareTarget={compareTarget ?? ''}
 						{compareFileDims}
+						{compareFileSize}
 						{colorCodingEnabled}
 						onMediaError={handleMediaError}
 					/>
@@ -342,6 +344,7 @@
 						{compareUrl}
 						compareTarget={compareTarget ?? ''}
 						{compareFileDims}
+						{compareFileSize}
 						{swipePercent}
 						onSwipeDrag={startSwipeDrag}
 					/>
@@ -354,6 +357,7 @@
 						{compareUrl}
 						compareTarget={compareTarget ?? ''}
 						{compareFileDims}
+						{compareFileSize}
 						{onionOpacity}
 						{colorCodingEnabled}
 					/>
