@@ -16,9 +16,7 @@ use crate::models::{
     LinkResponse, LinkType, ScannedFile,
 };
 use crate::state;
-use czkawka_core::common::{
-    make_file_symlink, make_hard_link, remove_folder_if_contains_only_empty_folders,
-};
+use czkawka_core::common::{make_file_symlink, make_hard_link};
 
 pub const NOT_IN_RESULTS: &str = "File not found in scan results";
 
@@ -154,14 +152,24 @@ fn delete_path(path: &str) -> DeleteOutcome {
         Err(e) => return DeleteOutcome::Failed(e.to_string()),
     };
     let result = if metadata.is_dir() {
-        remove_folder_if_contains_only_empty_folders(path, false)
+        remove_empty_tree(std::path::Path::new(path))
     } else {
-        std::fs::remove_file(path).map_err(|e| e.to_string())
+        std::fs::remove_file(path)
     };
     match result {
         Ok(()) => DeleteOutcome::Deleted,
-        Err(e) => DeleteOutcome::Failed(e),
+        Err(e) => DeleteOutcome::Failed(e.to_string()),
     }
+}
+
+fn remove_empty_tree(path: &std::path::Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            remove_empty_tree(&entry.path())?;
+        }
+    }
+    std::fs::remove_dir(path)
 }
 
 pub async fn serve_file(
