@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 
 use axum::{Json, extract::State, http::StatusCode};
 
@@ -144,6 +145,17 @@ fn fix_bad_extension(file: &ScannedFile) -> Result<(), String> {
     let proper_ext = proper_extension(file)
         .ok_or_else(|| "Missing scanned extension, rescan to fix this file".to_string())?;
     let path = Path::new(&file.path);
+    let metadata = std::fs::metadata(path).map_err(|e| format!("Failed to read file: {e}"))?;
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() * 1000);
+    if file.size != Some(metadata.len())
+        || (file.modified_date.is_some() && modified != file.modified_date)
+    {
+        return Err("File changed since the scan, rescan to fix it".to_string());
+    }
     let current_ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     if current_ext.eq_ignore_ascii_case(proper_ext) {
         return Ok(());
@@ -157,4 +169,39 @@ fn fix_bad_extension(file: &ScannedFile) -> Result<(), String> {
     }
     std::fs::rename(path, &new_path).map_err(|e| format!("Rename failed: {e}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renames_bad_extension_only_when_unchanged_since_scan() {
+        let dir = std::env::temp_dir().join(format!("czkawka-fix-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("photo.jpg");
+        std::fs::write(&path, "data").unwrap();
+        let modified = std::fs::metadata(&path)
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+            * 1000;
+        let file = |size| ScannedFile {
+            path: path.to_string_lossy().to_string(),
+            modified_date: Some(modified),
+            dimensions: None,
+            similarity: Some("jpg -> png".to_string()),
+            size: Some(size),
+            exif_tags: None,
+        };
+
+        assert!(fix_bad_extension(&file(5)).is_err());
+        assert!(path.exists());
+        assert!(fix_bad_extension(&file(4)).is_ok());
+        assert!(dir.join("photo.png").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
