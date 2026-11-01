@@ -129,6 +129,18 @@ pub fn partition_result_files(
     (found, unknown)
 }
 
+fn link_file(link_type: LinkType, original: &str, target: &str) -> std::io::Result<()> {
+    if !std::fs::symlink_metadata(original).is_ok_and(|m| m.is_file()) {
+        return Err(std::io::Error::other(format!(
+            "Link source {original} is missing or not a regular file"
+        )));
+    }
+    match link_type {
+        LinkType::Hard => make_hard_link(original, target),
+        LinkType::Soft => make_file_symlink(original, target),
+    }
+}
+
 enum DeleteOutcome {
     Deleted,
     Missing,
@@ -278,11 +290,7 @@ pub async fn link_files(
             let mut failed_links = Vec::new();
 
             for (orig, derived) in link_plans {
-                let res = match link_type {
-                    LinkType::Hard => make_hard_link(&orig, &derived),
-                    LinkType::Soft => make_file_symlink(&orig, &derived),
-                };
-                match res {
+                match link_file(link_type, &orig, &derived) {
                     Ok(()) => linked_paths.push(derived),
                     Err(e) => {
                         log::warn!("Failed to link {} to original {}: {}", derived, orig, e);
@@ -381,6 +389,31 @@ mod tests {
             delete_path(empty.to_str().unwrap()),
             DeleteOutcome::Missing
         ));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn refuses_to_link_to_missing_or_symlinked_source() {
+        let dir =
+            std::env::temp_dir().join(format!("czkawka-source-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let original = dir.join("a");
+        let symlink = dir.join("b");
+        std::fs::write(&original, "data").unwrap();
+        std::os::unix::fs::symlink(&original, &symlink).unwrap();
+        let path = |p: &std::path::Path| p.to_string_lossy().to_string();
+
+        assert!(link_file(LinkType::Soft, &path(&symlink), &path(&original)).is_err());
+        assert!(
+            link_file(
+                LinkType::Soft,
+                &path(&dir.join("missing")),
+                &path(&original)
+            )
+            .is_err()
+        );
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "data");
+        assert!(std::fs::symlink_metadata(&original).unwrap().is_file());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
