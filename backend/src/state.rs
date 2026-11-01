@@ -58,16 +58,20 @@ pub fn load_state(path: &Path) -> AppPersistentState {
     if !path.exists() {
         return AppPersistentState::default();
     }
-    match fs::read_to_string(path) {
-        Ok(content) => serde_json::from_str(&content).unwrap_or_else(|e| {
-            log::warn!("Failed to parse state file: {e}, using defaults");
+    fs::read_to_string(path)
+        .map_err(|e| e.to_string())
+        .and_then(|content| serde_json::from_str(&content).map_err(|e| e.to_string()))
+        .unwrap_or_else(|e| {
+            let backup = path.with_extension("json.bad");
+            log::warn!(
+                "Failed to load state file: {e}, moving it to {} and using defaults",
+                backup.display()
+            );
+            if let Err(e) = fs::rename(path, &backup) {
+                log::error!("Failed to back up state file: {e}");
+            }
             AppPersistentState::default()
-        }),
-        Err(e) => {
-            log::warn!("Failed to read state file: {e}, using defaults");
-            AppPersistentState::default()
-        }
-    }
+        })
 }
 
 pub fn save_state(path: &Path, state: &AppPersistentState) -> io::Result<()> {
@@ -83,4 +87,26 @@ pub fn save_state(path: &Path, state: &AppPersistentState) -> io::Result<()> {
     drop(file);
     fs::rename(temp_path, path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_unreadable_state_file() {
+        let dir = std::env::temp_dir().join(format!("czkawka-state-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("state.json");
+        fs::write(&path, "{ not json").unwrap();
+
+        let state = load_state(&path);
+
+        assert!(state.tools.is_empty());
+        assert_eq!(
+            fs::read_to_string(dir.join("state.json.bad")).unwrap(),
+            "{ not json"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
 }
