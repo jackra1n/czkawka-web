@@ -125,6 +125,10 @@
 		return 0;
 	}
 
+	function resultPaths(results: ScanResultsType | null | undefined): Set<string> {
+		return new Set(results?.groups.flatMap((g) => g.files.map((f) => f.path)));
+	}
+
 	function pruneResults(results: ScanResultsType, removed: Set<string>, minSize: number) {
 		for (const group of results.groups) {
 			group.files = group.files.filter((f) => !removed.has(f.path));
@@ -142,12 +146,16 @@
 		if (toolId !== activeTool) {
 			const tool = backendState?.tools[toolId];
 			if (!tool) return;
-			tool.checked_files = tool.checked_files?.filter((p) => !removed.has(p));
 			if (tool.results) pruneResults(tool.results, removed, minSize);
+			const remaining = resultPaths(tool.results);
+			tool.checked_files = tool.checked_files?.filter((p) => remaining.has(p));
 			return;
 		}
-		for (const path of removed) checkedFiles.delete(path);
 		if (scanResults) pruneResults(scanResults, removed, minSize);
+		const remaining = resultPaths(scanResults);
+		for (const path of [...checkedFiles]) {
+			if (!remaining.has(path)) checkedFiles.delete(path);
+		}
 		selectedFile = null;
 		selectedFileSize = 0;
 		updateBackendTool();
@@ -283,8 +291,8 @@
 		scanProgress = null;
 		scanError = tool.error ?? '';
 		scanId = tool.scan_id ?? '';
-		const resultPaths = new Set(scanResults?.groups.flatMap((g) => g.files.map((f) => f.path)));
-		checkedFiles = new SvelteSet(tool.checked_files?.filter((p) => resultPaths.has(p)));
+		const paths = resultPaths(scanResults);
+		checkedFiles = new SvelteSet(tool.checked_files?.filter((p) => paths.has(p)));
 		selectedFileSize = selectedFile && scanResults ? fileSizeFor(selectedFile) : 0;
 		if ((scanState === 'running' || scanState === 'cancelling') && scanId) {
 			startPolling();

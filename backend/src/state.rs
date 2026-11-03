@@ -43,10 +43,18 @@ pub struct ToolState {
 
 impl ToolState {
     pub fn remove_files(&mut self, tool_id: &str, removed: &HashSet<&str>) {
-        self.checked_files.retain(|p| !removed.contains(p.as_str()));
         if let Some(results) = &mut self.results {
             results.remove_files(removed, min_group_size(tool_id));
         }
+        let remaining: HashSet<&str> = self
+            .results
+            .iter()
+            .flat_map(|r| &r.groups)
+            .flat_map(|g| &g.files)
+            .map(|f| f.path.as_str())
+            .collect();
+        self.checked_files
+            .retain(|p| remaining.contains(p.as_str()));
     }
 }
 
