@@ -469,7 +469,9 @@
 			scanError = 'Please enter at least one directory.';
 			return;
 		}
+		stopPolling();
 		scanState = 'running';
+		scanId = '';
 		scanError = '';
 		actionNotice = null;
 		scanResults = null;
