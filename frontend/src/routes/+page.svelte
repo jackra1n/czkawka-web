@@ -509,7 +509,10 @@
 			await api.cancelScan(scanId);
 		} catch (err) {
 			console.error('Failed to cancel scan:', err);
-			if (toolId === activeTool) startPolling();
+			if (toolId !== activeTool) return;
+			scanState = 'running';
+			updateBackendTool();
+			startPolling();
 		}
 	}
 
