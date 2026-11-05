@@ -247,7 +247,6 @@
 	async function loadState() {
 		try {
 			const state = await api.getState();
-			backendState = state;
 			includedDirs = [...new Set(state.directories.included)];
 			excludedDirs = [...new Set(state.directories.excluded)];
 			excludedItems = state.directories.excluded_items;
@@ -264,6 +263,7 @@
 				console.error('Failed to load defaults:', e);
 			}
 
+			backendState = state;
 			restoreToolState(activeTool);
 			stateLoaded = true;
 		} catch (err) {
