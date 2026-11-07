@@ -248,8 +248,8 @@
 	async function loadState() {
 		try {
 			const state = await api.getState();
-			includedDirs = [...new Set(state.directories.included)];
-			excludedDirs = [...new Set(state.directories.excluded)];
+			includedDirs = [...new Set(state.directories.included.map(normalizeDir))];
+			excludedDirs = [...new Set(state.directories.excluded.map(normalizeDir))];
 			excludedItems = state.directories.excluded_items;
 
 			try {
@@ -318,11 +318,16 @@
 		modalOpen = true;
 	}
 
+	function normalizeDir(path: string): string {
+		return path.replace(/\/+$/, '') || '/';
+	}
+
 	function handleModalSelect(path: string) {
+		const dir = normalizeDir(path);
 		if (modalTarget === 'include') {
-			if (!includedDirs.includes(path)) includedDirs = [...includedDirs, path];
-		} else if (!excludedDirs.includes(path)) {
-			excludedDirs = [...excludedDirs, path];
+			if (!includedDirs.includes(dir)) includedDirs = [...includedDirs, dir];
+		} else if (!excludedDirs.includes(dir)) {
+			excludedDirs = [...excludedDirs, dir];
 		}
 	}
 
