@@ -43,7 +43,8 @@
 	let checkedFiles = $state<SvelteSet<string>>(new SvelteSet());
 	let selectedFileSize = $state(0);
 	// Transient feedback for delete/fix/link actions, shown over the results view.
-	let actionNotice = $state<ActionNotice | null>(null);
+	let actionNotices = $state<Record<string, ActionNotice | null>>({});
+	let actionNotice = $derived(actionNotices[activeTool] ?? null);
 
 	let toolConfigs = $state<Record<string, ToolConfig>>(structuredClone(DEFAULT_TOOL_CONFIGS));
 
@@ -304,7 +305,6 @@
 		flushCheckedSave();
 		updateBackendTool();
 		toolSelections[activeTool] = { path: selectedFile, size: selectedFileSize };
-		actionNotice = null;
 		activeTool = toolId;
 		const saved = toolSelections[toolId];
 		selectedFile = saved?.path ?? null;
@@ -407,9 +407,9 @@
 			const res = await api.deleteFiles(toolId, files);
 			// Files already gone from disk are cleared from the list just like deleted ones.
 			removeFiles(toolId, [...res.deleted, ...res.missing]);
-			actionNotice = buildActionNotice('delete', res.failed, res.missing);
+			actionNotices[toolId] = buildActionNotice('delete', res.failed, res.missing);
 		} catch (err) {
-			actionNotice = {
+			actionNotices[toolId] = {
 				kind: 'error',
 				message: err instanceof Error ? err.message : 'Failed to delete files',
 			};
@@ -434,9 +434,9 @@
 				bad_name_dedupe_non_alnum: cfg?.bad_name_dedupe_non_alnum,
 			});
 			removeFiles(toolId, res.fixed);
-			actionNotice = buildActionNotice('fix', res.failed);
+			actionNotices[toolId] = buildActionNotice('fix', res.failed);
 		} catch (err) {
-			actionNotice = {
+			actionNotices[toolId] = {
 				kind: 'error',
 				message: err instanceof Error ? err.message : 'Failed to fix files',
 			};
@@ -454,9 +454,9 @@
 				files,
 			});
 			removeFiles(toolId, res.linked);
-			actionNotice = buildActionNotice('link', res.failed);
+			actionNotices[toolId] = buildActionNotice('link', res.failed);
 		} catch (err) {
-			actionNotice = {
+			actionNotices[toolId] = {
 				kind: 'error',
 				message: err instanceof Error ? err.message : 'Failed to link files',
 			};
@@ -473,7 +473,7 @@
 		scanState = 'running';
 		scanId = '';
 		scanError = '';
-		actionNotice = null;
+		actionNotices[activeTool] = null;
 		scanResults = null;
 		scanProgress = null;
 		selectedFile = null;
@@ -556,7 +556,7 @@
 				{scanResults}
 				{scanProgress}
 				{actionNotice}
-				onDismissNotice={() => (actionNotice = null)}
+				onDismissNotice={() => (actionNotices[activeTool] = null)}
 				onSelectFile={selectFile}
 				{checkedFiles}
 				{activeTool}
