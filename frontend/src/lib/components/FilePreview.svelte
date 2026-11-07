@@ -18,12 +18,14 @@
 		selectedFile,
 		selectedFileSize,
 		groupFiles,
+		groupSize,
 		activeTool,
 		onClose,
 	}: {
 		selectedFile: string;
 		selectedFileSize: number;
 		groupFiles: ScannedFile[];
+		groupSize: number;
 		activeTool: string;
 		onClose: () => void;
 	} = $props();
@@ -60,7 +62,7 @@
 	let compareUrl = $derived(compareTarget ? getFileUrl(compareTarget) : '');
 
 	let selectedFileDims = $derived(groupFiles.find((f) => f.path === selectedFile)?.dimensions ?? '');
-	let compareFileSize = $derived(groupFiles.find((f) => f.path === compareTarget)?.size ?? 0);
+	let compareFileSize = $derived(groupFiles.find((f) => f.path === compareTarget)?.size ?? groupSize);
 	let compareFileDims = $derived(
 		compareTarget ? (groupFiles.find((f) => f.path === compareTarget)?.dimensions ?? '') : '',
 	);

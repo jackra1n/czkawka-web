@@ -567,6 +567,7 @@
 					{selectedFile}
 					{selectedFileSize}
 					groupFiles={selectedFileGroup?.files ?? []}
+					groupSize={selectedFileGroup?.size ?? 0}
 					{activeTool}
 					onClose={closePreview}
 				/>
