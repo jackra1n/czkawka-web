@@ -32,7 +32,7 @@ RUN touch src/main.rs && cargo build --release --locked
 # Stage 3: Runtime
 FROM alpine:3.25 AS runtime
 
-RUN apk add --no-cache su-exec && \
+RUN apk add --no-cache ffmpeg su-exec && \
     mkdir /data && chown 1000:1000 /data
 
 WORKDIR /app
