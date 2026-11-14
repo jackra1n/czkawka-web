@@ -34,8 +34,8 @@ RUN rm -rf src/ target/release/deps/backend* target/release/backend*
 # Now copy the real source code
 COPY backend/src ./src
 
-# Build the actual backend application
-RUN cargo build --release
+# Build the actual backend application (touch so cargo doesn't treat the copied sources as older than the dummy build)
+RUN touch src/main.rs && cargo build --release
 
 # Stage 3: Runtime
 FROM debian:bookworm-slim AS runtime
