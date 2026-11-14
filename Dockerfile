@@ -9,15 +9,7 @@ COPY frontend/ ./
 RUN bun run build
 
 # Stage 2: Backend Build
-FROM rust:1-bookworm AS backend-builder
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    cmake \
-    pkg-config \
-    libssl-dev \
-    libchromaprint-dev \
-    && rm -rf /var/lib/apt/lists/*
+FROM rust:1-alpine AS backend-builder
 
 WORKDIR /app/backend
 
@@ -26,7 +18,7 @@ COPY backend/Cargo.toml backend/Cargo.lock ./
 
 # Create dummy source files to compile dependencies
 RUN mkdir src && echo "fn main() {}" > src/main.rs
-RUN cargo build --release
+RUN cargo build --release --locked
 
 # Clean up dummy build files of our package (but keep dependencies in target/release/deps)
 RUN rm -rf src/ target/release/deps/backend* target/release/backend*
@@ -35,28 +27,17 @@ RUN rm -rf src/ target/release/deps/backend* target/release/backend*
 COPY backend/src ./src
 
 # Build the actual backend application (touch so cargo doesn't treat the copied sources as older than the dummy build)
-RUN touch src/main.rs && cargo build --release
+RUN touch src/main.rs && cargo build --release --locked
 
 # Stage 3: Runtime
-FROM debian:bookworm-slim AS runtime
+FROM alpine:3.25 AS runtime
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
-    curl \
-    gosu \
-    libssl3 \
-    libchromaprint1 \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN groupadd -g 1000 czkawka && \
-    useradd -u 1000 -g czkawka -d /data -m czkawka
+RUN apk add --no-cache su-exec && \
+    mkdir /data && chown 1000:1000 /data
 
 WORKDIR /app
 
-COPY scripts/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
-
-RUN mkdir -p /app/backend
+COPY --chmod=755 scripts/entrypoint.sh /entrypoint.sh
 COPY --from=backend-builder /app/backend/target/release/backend /app/backend/backend
 COPY --from=frontend-builder /app/frontend/build /app/frontend/build
 
@@ -68,7 +49,7 @@ VOLUME ["/data"]
 EXPOSE 6198
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:${PORT}/api/health || exit 1
+    CMD wget -q --spider http://127.0.0.1:${PORT}/api/health || exit 1
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["/app/backend/backend"]
