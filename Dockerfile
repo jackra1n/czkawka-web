@@ -11,6 +11,8 @@ RUN bun run build
 # Stage 2: Backend Build
 FROM rust:1-alpine AS backend-builder
 
+RUN apk add --no-cache make
+
 WORKDIR /app/backend
 
 # Copy dependency configs first to cache dependency compilation

@@ -11,6 +11,11 @@ use czkawka_core::common::config_cache_path::set_config_cache_path;
 use tokio::net::TcpListener;
 use tower_http::services::{ServeDir, ServeFile};
 
+// musl's allocator is slow under multithreaded load, which hurts image and video scans
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 mod handlers;
 mod models;
 mod scan;
