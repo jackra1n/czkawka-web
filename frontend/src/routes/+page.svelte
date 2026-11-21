@@ -40,7 +40,7 @@
 	let scanResults = $state<ScanResultsType | null>(null);
 	let scanProgress = $state<ScanProgress | null>(null);
 	let scanId = $state('');
-	let checkedFiles = $state<SvelteSet<string>>(new SvelteSet());
+	const checkedFiles = new SvelteSet<string>();
 	let selectedFileSize = $state(0);
 	// Transient feedback for delete/fix/link actions, shown over the results view.
 	let actionNotices = $state<Record<string, ActionNotice | null>>({});
@@ -283,7 +283,7 @@
 			scanProgress = null;
 			scanError = '';
 			scanId = '';
-			checkedFiles = new SvelteSet();
+			checkedFiles.clear();
 			selectedFileSize = 0;
 			return;
 		}
@@ -293,7 +293,10 @@
 		scanError = tool.error ?? '';
 		scanId = tool.scan_id ?? '';
 		const paths = resultPaths(scanResults);
-		checkedFiles = new SvelteSet(tool.checked_files?.filter((p) => paths.has(p)));
+		checkedFiles.clear();
+		for (const path of tool.checked_files ?? []) {
+			if (paths.has(path)) checkedFiles.add(path);
+		}
 		selectedFileSize = selectedFile && scanResults ? fileSizeFor(selectedFile) : 0;
 		if ((scanState === 'running' || scanState === 'cancelling') && scanId) {
 			startPolling();
