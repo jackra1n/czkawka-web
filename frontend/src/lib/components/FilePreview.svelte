@@ -32,12 +32,7 @@
 
 	let selectedExifTags = $derived(groupFiles.find((f) => f.path === selectedFile)?.exif_tags ?? []);
 	let isExifTool = $derived(activeTool === 'exif-remover');
-	let detailView = $state<'exif' | 'preview'>('exif');
-
-	// Default to the EXIF breakdown when entering the EXIF tool, otherwise show the file preview.
-	$effect(() => {
-		detailView = isExifTool ? 'exif' : 'preview';
-	});
+	let detailView = $derived<'exif' | 'preview'>(isExifTool ? 'exif' : 'preview');
 
 	let textContent = $state('');
 	let textLoading = $state(false);
