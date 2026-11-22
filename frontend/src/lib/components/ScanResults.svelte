@@ -490,7 +490,9 @@
 		'bad-names': { scanning: 'Scanning for bad names…', empty: 'No bad names found.' },
 		temporary: { scanning: 'Scanning for temporary files…', empty: 'No temporary files found.' },
 	};
-	let scanningText = $derived(scanState === 'cancelling' ? 'Cancelling scan…' : (SCAN_TEXTS[activeTool]?.scanning ?? 'Scanning…'));
+	let scanningText = $derived(
+		scanState === 'cancelling' ? 'Cancelling scan…' : (SCAN_TEXTS[activeTool]?.scanning ?? 'Scanning…'),
+	);
 	let emptyText = $derived(SCAN_TEXTS[activeTool]?.empty ?? 'Nothing found.');
 
 	function progressPercent(p: ScanProgress): number {

@@ -95,10 +95,7 @@
 	<div class="flex flex-col gap-4">
 		<div class="flex flex-wrap gap-4">
 			<div class="flex min-w-30 flex-1 flex-col gap-1.5">
-				<Checkbox
-					checked={toolConfig.crop_detect ?? true}
-					onchange={(checked) => u({ crop_detect: checked })}
-				>
+				<Checkbox checked={toolConfig.crop_detect ?? true} onchange={(checked) => u({ crop_detect: checked })}>
 					Detect cropped videos
 				</Checkbox>
 			</div>

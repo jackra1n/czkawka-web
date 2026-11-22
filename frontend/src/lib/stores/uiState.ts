@@ -10,7 +10,13 @@ export interface UiState {
 
 export function loadUiState(): UiState {
 	if (typeof localStorage === 'undefined') {
-		return { activeTool: 'duplicates', selectedFile: null, sidebarCollapsed: false, showSettings: false, hideHardLinks: true };
+		return {
+			activeTool: 'duplicates',
+			selectedFile: null,
+			sidebarCollapsed: false,
+			showSettings: false,
+			hideHardLinks: true,
+		};
 	}
 	try {
 		const raw = localStorage.getItem(STORAGE_KEY);
@@ -27,7 +33,13 @@ export function loadUiState(): UiState {
 	} catch {
 		// ignore
 	}
-	return { activeTool: 'duplicates', selectedFile: null, sidebarCollapsed: false, showSettings: false, hideHardLinks: true };
+	return {
+		activeTool: 'duplicates',
+		selectedFile: null,
+		sidebarCollapsed: false,
+		showSettings: false,
+		hideHardLinks: true,
+	};
 }
 
 export function saveUiState(state: UiState): void {

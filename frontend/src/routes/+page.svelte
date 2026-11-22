@@ -534,53 +534,60 @@
 </script>
 
 <div class="flex h-full w-full">
-	<ToolSidebar {activeTool} collapsed={sidebarCollapsed} {showSettings} onChangeTool={switchTool} onToggleSettings={toggleSettings} onToggleCollapse={toggleSidebar} />
+	<ToolSidebar
+		{activeTool}
+		collapsed={sidebarCollapsed}
+		{showSettings}
+		onChangeTool={switchTool}
+		onToggleSettings={toggleSettings}
+		onToggleCollapse={toggleSidebar}
+	/>
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-bg">
 		{#if showSettings}
 			<Settings bind:excludedItems bind:hideHardLinks {defaultExcludedItems} onClose={toggleSettings} />
 		{:else}
-		<ScanConfig
-			bind:includedDirs
-			bind:excludedDirs
-			bind:activeTool
-			bind:toolConfig={toolConfigs[activeTool]}
-			{defaultExcludedDirs}
-			{scanState}
-			{scanResults}
-			{checkedFiles}
-			onStartScan={startScan}
-			onCancelScan={cancelScan}
-			onAddDir={openModal}
-			onDelete={handleDelete}
-			onFix={handleFix}
-			onLink={handleLink}
-		/>
-
-		<div class="flex min-h-0 flex-1 overflow-hidden">
-			<ScanResults
+			<ScanConfig
+				bind:includedDirs
+				bind:excludedDirs
+				bind:activeTool
+				bind:toolConfig={toolConfigs[activeTool]}
+				{defaultExcludedDirs}
 				{scanState}
-				{scanError}
 				{scanResults}
-				{scanProgress}
-				{actionNotice}
-				onDismissNotice={() => (actionNotices[activeTool] = null)}
-				onSelectFile={selectFile}
 				{checkedFiles}
-				{activeTool}
+				onStartScan={startScan}
+				onCancelScan={cancelScan}
+				onAddDir={openModal}
+				onDelete={handleDelete}
+				onFix={handleFix}
+				onLink={handleLink}
 			/>
 
-			{#if selectedFile}
-				<FilePreview
-					{selectedFile}
-					{selectedFileSize}
-					groupFiles={selectedFileGroup?.files ?? []}
-					groupSize={selectedFileGroup?.size ?? 0}
+			<div class="flex min-h-0 flex-1 overflow-hidden">
+				<ScanResults
+					{scanState}
+					{scanError}
+					{scanResults}
+					{scanProgress}
+					{actionNotice}
+					onDismissNotice={() => (actionNotices[activeTool] = null)}
+					onSelectFile={selectFile}
+					{checkedFiles}
 					{activeTool}
-					onClose={closePreview}
 				/>
-			{/if}
-		</div>
+
+				{#if selectedFile}
+					<FilePreview
+						{selectedFile}
+						{selectedFileSize}
+						groupFiles={selectedFileGroup?.files ?? []}
+						groupSize={selectedFileGroup?.size ?? 0}
+						{activeTool}
+						onClose={closePreview}
+					/>
+				{/if}
+			</div>
 		{/if}
 	</div>
 </div>

@@ -61,7 +61,7 @@
 			<button
 				type="button"
 				class="flex h-9 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm whitespace-nowrap transition-colors hover:bg-surface-raised hover:text-text {tool.id ===
-				activeTool && !showSettings
+					activeTool && !showSettings
 					? 'bg-accent/15 font-medium text-accent'
 					: 'text-text-muted'}"
 				onclick={() => {
