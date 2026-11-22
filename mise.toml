@@ -13,9 +13,9 @@ dir = "backend"
 run = "cargo run"
 
 [tasks.lint]
-description = "Run ESLint in the frontend"
+description = "Run Prettier and ESLint in the frontend"
 dir = "frontend"
-run = "bunx eslint ."
+run = "bun run lint"
 
 [tasks.check]
 description = "Run Svelte type-checking in the frontend"
