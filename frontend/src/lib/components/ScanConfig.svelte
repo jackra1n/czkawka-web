@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Search, ChevronDown, ChevronUp, RotateCcw } from 'lucide-svelte';
+	import { Search, ChevronDown, ChevronUp, RotateCcw } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { ScanResults, ToolConfig } from '$lib/api';
 	import DirectoryList from './DirectoryList.svelte';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { X, Maximize2, Minimize2, GripVertical } from 'lucide-svelte';
+	import { X, Maximize2, Minimize2, GripVertical } from '@lucide/svelte';
 	import { formatBytes, getPreviewType } from '$lib/utils';
 	import { getFileUrl, fetchFileText } from '$lib/api';
 	import type { ScannedFile } from '$lib/api';

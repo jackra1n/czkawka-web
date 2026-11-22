@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Checkbox from './ui/Checkbox.svelte';
-	import { ArrowLeft, Settings2, FolderX, EyeOff, RotateCcw } from 'lucide-svelte';
+	import { ArrowLeft, Settings2, FolderX, EyeOff, RotateCcw } from '@lucide/svelte';
 
 	let {
 		excludedItems = $bindable<string>(),

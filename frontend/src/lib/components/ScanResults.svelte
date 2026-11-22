@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Search, ArrowUp, ArrowDown, X, TriangleAlert, Info } from 'lucide-svelte';
+	import { Search, ArrowUp, ArrowDown, X, TriangleAlert, Info } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { ScanResults, ScannedFile, ScanProgress, ActionNotice } from '$lib/api';
 	import { formatBytes, formatDuration, formatDate } from '$lib/utils';

@@ -16,7 +16,7 @@
 		PanelLeft,
 		PanelLeftClose,
 		Settings,
-	} from 'lucide-svelte';
+	} from '@lucide/svelte';
 
 	const tools = [
 		{ id: 'duplicates', label: 'Duplicate Files', icon: Copy },

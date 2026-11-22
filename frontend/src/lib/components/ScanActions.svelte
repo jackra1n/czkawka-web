@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronDown, Trash2, Pencil, Sparkles, Link, Link2 } from 'lucide-svelte';
+	import { ChevronDown, Trash2, Pencil, Sparkles, Link, Link2 } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { ScanResults, ScannedFile } from '$lib/api';
 	import ConfirmModal from './ConfirmModal.svelte';
