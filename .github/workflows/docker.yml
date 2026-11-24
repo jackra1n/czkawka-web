@@ -3,6 +3,18 @@ name: Build Docker Image
 on:
   push:
     tags: ['*.*.*']
+  pull_request:
+    branches:
+      - main
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - scripts/**
+      - backend/Cargo.toml
+      - backend/Cargo.lock
+      - frontend/package.json
+      - frontend/bun.lock
+      - .github/workflows/docker.yml
   workflow_dispatch:
 
 env:
@@ -18,7 +30,7 @@ jobs:
       packages: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -36,6 +48,7 @@ jobs:
             type=sha,prefix=,suffix=,format=short
 
       - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
@@ -46,7 +59,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
