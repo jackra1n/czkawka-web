@@ -11,5 +11,5 @@ fi
 PUID=${PUID:-1000}
 PGID=${PGID:-1000}
 
-chown "${PUID}:${PGID}" /data
+chown -R "${PUID}:${PGID}" /data
 exec su-exec "${PUID}:${PGID}" env HOME="$HOME" "$@"
