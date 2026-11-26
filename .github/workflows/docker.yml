@@ -6,16 +6,11 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - scripts/**
-      - backend/Cargo.toml
-      - backend/Cargo.lock
-      - frontend/package.json
-      - frontend/bun.lock
-      - .github/workflows/docker.yml
   workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 env:
   REGISTRY: ghcr.io
