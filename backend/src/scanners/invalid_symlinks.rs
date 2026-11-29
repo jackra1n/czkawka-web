@@ -1,58 +1,30 @@
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use crossbeam_channel::Sender;
 use czkawka_core::common::progress_data::ProgressData;
 use czkawka_core::tools::invalid_symlinks::InvalidSymlinks;
 
-use crate::models::{FileGroup, ScanRequest, ScanResults, ScannedFile};
-use crate::scanners::{configure_common_data, search};
+use crate::models::{FileGroup, ScanRequest, ScannedFile};
+use crate::scanners::{configure_common_data, scanned_file, search, single_groups};
 
 pub fn run(
-    request: ScanRequest,
+    request: &ScanRequest,
     progress_sender: &Sender<ProgressData>,
-    stop_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
-) -> Result<ScanResults, String> {
+    stop_flag: &Arc<AtomicBool>,
+) -> Result<Vec<FileGroup>, String> {
     let mut finder = InvalidSymlinks::new();
-    configure_common_data(&mut finder, &request);
+    configure_common_data(&mut finder, request);
+    search(&mut finder, stop_flag, progress_sender)?;
 
-    search(&mut finder, &stop_flag, progress_sender)?;
-
-    let info = finder.get_information();
-    let invalid_symlinks = finder.get_invalid_symlinks();
-
-    let mut groups = Vec::new();
-    let mut total_files = 0;
-
-    for entry in invalid_symlinks {
-        let path = entry.path.to_string_lossy().to_string();
-        let modified_date = if entry.modified_date > 0 {
-            Some(entry.modified_date * 1000)
-        } else {
-            None
-        };
-        let similarity = Some(format!(
-            "{} ({})",
-            entry.symlink_info.destination_path.to_string_lossy(),
-            entry.symlink_info.type_of_error
-        ));
-        groups.push(FileGroup {
-            size: entry.size,
-            hash: String::new(),
-            files: vec![ScannedFile {
-                path,
-                modified_date,
-                dimensions: None,
-                similarity,
-                size: Some(entry.size),
-                exif_tags: None,
-            }],
-        });
-        total_files += 1;
-    }
-
-    Ok(ScanResults {
-        total_groups: groups.len(),
-        total_items: total_files,
-        wasted_bytes: 0,
-        scanning_time_ms: info.scanning_time.as_millis() as u64,
-        groups,
-    })
+    Ok(single_groups(finder.get_invalid_symlinks(), |entry| {
+        ScannedFile {
+            similarity: Some(format!(
+                "{} ({})",
+                entry.symlink_info.destination_path.to_string_lossy(),
+                entry.symlink_info.type_of_error
+            )),
+            ..scanned_file(entry)
+        }
+    }))
 }

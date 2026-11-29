@@ -192,11 +192,27 @@ impl Tool {
 }
 
 impl ScanResults {
+    pub fn new(groups: Vec<FileGroup>, scanning_time_ms: u64) -> Self {
+        let mut results = ScanResults {
+            total_groups: 0,
+            total_items: 0,
+            wasted_bytes: 0,
+            scanning_time_ms,
+            groups,
+        };
+        results.update_totals();
+        results
+    }
+
     pub fn remove_files(&mut self, removed: &HashSet<&str>, min_group_size: usize) {
         for group in &mut self.groups {
             group.files.retain(|f| !removed.contains(f.path.as_str()));
         }
         self.groups.retain(|g| g.files.len() >= min_group_size);
+        self.update_totals();
+    }
+
+    fn update_totals(&mut self) {
         self.total_groups = self.groups.len();
         self.total_items = self.groups.iter().map(|g| g.files.len()).sum();
         self.wasted_bytes = self
@@ -231,8 +247,6 @@ pub struct ExifTag {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileGroup {
     pub size: u64,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub hash: String,
     pub files: Vec<ScannedFile>,
 }
 
@@ -347,7 +361,6 @@ mod tests {
     fn group(paths: &[&str]) -> FileGroup {
         FileGroup {
             size: 10,
-            hash: String::new(),
             files: paths
                 .iter()
                 .map(|p| ScannedFile {
@@ -362,19 +375,9 @@ mod tests {
         }
     }
 
-    fn results(groups: Vec<FileGroup>) -> ScanResults {
-        ScanResults {
-            total_groups: groups.len(),
-            total_items: groups.iter().map(|g| g.files.len()).sum(),
-            wasted_bytes: 0,
-            scanning_time_ms: 0,
-            groups,
-        }
-    }
-
     #[test]
     fn single_file_tools_keep_remaining_groups() {
-        let mut r = results(vec![group(&["/a"]), group(&["/b"]), group(&["/c"])]);
+        let mut r = ScanResults::new(vec![group(&["/a"]), group(&["/b"]), group(&["/c"])], 0);
         r.remove_files(&HashSet::from(["/a"]), Tool::BrokenFiles.min_group_size());
         assert_eq!(r.total_groups, 2);
         assert_eq!(r.total_items, 2);
@@ -382,7 +385,7 @@ mod tests {
 
     #[test]
     fn group_tools_drop_groups_without_duplicates() {
-        let mut r = results(vec![group(&["/a", "/b"]), group(&["/c", "/d", "/e"])]);
+        let mut r = ScanResults::new(vec![group(&["/a", "/b"]), group(&["/c", "/d", "/e"])], 0);
         r.remove_files(
             &HashSet::from(["/a", "/c"]),
             Tool::Duplicates.min_group_size(),

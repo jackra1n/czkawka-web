@@ -436,12 +436,10 @@ mod tests {
         let groups = vec![
             FileGroup {
                 size: 4,
-                hash: String::new(),
                 files: vec![file(&paths[0]), file(&paths[1])],
             },
             FileGroup {
                 size: 4,
-                hash: String::new(),
                 files: vec![file(&paths[2]), file(&paths[3])],
             },
         ];
@@ -453,13 +451,7 @@ mod tests {
         state.persistent.lock().unwrap().tools.insert(
             Tool::Duplicates,
             ToolState {
-                results: Some(ScanResults {
-                    total_groups: 2,
-                    total_items: 4,
-                    wasted_bytes: 8,
-                    scanning_time_ms: 0,
-                    groups,
-                }),
+                results: Some(ScanResults::new(groups, 0)),
                 ..Default::default()
             },
         );
