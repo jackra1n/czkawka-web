@@ -13,7 +13,7 @@ use tower_http::services::ServeFile;
 
 use crate::models::{
     AppState, DeleteRequest, DeleteResponse, FailedDeletion, FailedLink, FileQuery, LinkRequest,
-    LinkResponse, LinkType, ScannedFile,
+    LinkResponse, LinkType, ScannedFile, Tool,
 };
 use crate::state;
 use czkawka_core::common::{make_file_symlink, make_hard_link};
@@ -28,7 +28,7 @@ pub async fn delete_files(
     let mut missing = Vec::new();
     let mut failed = Vec::new();
 
-    let (files, unknown) = partition_result_files(&state, &request.tool_id, &request.files);
+    let (files, unknown) = partition_result_files(&state, request.tool_id, &request.files);
     failed.extend(unknown.into_iter().map(|path| FailedDeletion {
         path,
         error: NOT_IN_RESULTS.to_string(),
@@ -83,7 +83,7 @@ pub async fn delete_files(
     if !removed.is_empty() {
         let mut persistent = state.persistent.lock().unwrap();
         if let Some(tool) = persistent.tools.get_mut(&request.tool_id) {
-            tool.remove_files(&request.tool_id, &removed);
+            tool.remove_files(request.tool_id, &removed);
 
             if let Err(e) = state::save_state(&state.state_path, &persistent) {
                 log::error!("Failed to save state after deletion: {e}");
@@ -103,13 +103,13 @@ pub async fn delete_files(
 
 pub fn partition_result_files(
     state: &AppState,
-    tool_id: &str,
+    tool: Tool,
     paths: &[String],
 ) -> (Vec<ScannedFile>, Vec<String>) {
     let persistent = state.persistent.lock().unwrap();
     let known: HashMap<&str, &ScannedFile> = persistent
         .tools
-        .get(tool_id)
+        .get(&tool)
         .and_then(|t| t.results.as_ref())
         .into_iter()
         .flat_map(|r| &r.groups)
@@ -339,7 +339,7 @@ pub async fn link_files(
         let linked_set: HashSet<&str> = linked.iter().map(String::as_str).collect();
         let mut persistent = state.persistent.lock().unwrap();
         if let Some(tool) = persistent.tools.get_mut(&request.tool_id) {
-            tool.remove_files(&request.tool_id, &linked_set);
+            tool.remove_files(request.tool_id, &linked_set);
             if let Err(e) = state::save_state(&state.state_path, &persistent) {
                 log::error!("Failed to save state after linking files: {e}");
             }
@@ -451,7 +451,7 @@ mod tests {
             state_path: dir.join("state.json"),
         });
         state.persistent.lock().unwrap().tools.insert(
-            "duplicates".to_string(),
+            Tool::Duplicates,
             ToolState {
                 results: Some(ScanResults {
                     total_groups: 2,
@@ -465,7 +465,7 @@ mod tests {
         );
         let checked = [&paths[1], &paths[2], &paths[3]];
         let request = LinkRequest {
-            tool_id: "duplicates".to_string(),
+            tool_id: Tool::Duplicates,
             link_type: LinkType::Hard,
             files: checked
                 .iter()

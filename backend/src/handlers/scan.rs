@@ -9,7 +9,7 @@ use axum::{
 use tokio::task::{JoinHandle, spawn_blocking};
 use uuid::Uuid;
 
-use crate::models::{AppState, ScanResponse, ScanResults, ScanState, ScanStatusResponse};
+use crate::models::{AppState, ScanResponse, ScanResults, ScanState, ScanStatusResponse, Tool};
 use crate::scan::run_scan;
 use crate::state;
 
@@ -18,7 +18,7 @@ pub async fn start_scan(
     Json(request): Json<crate::models::ScanRequest>,
 ) -> (StatusCode, Json<ScanResponse>) {
     let scan_id = Uuid::new_v4().to_string();
-    let tool_id = request.tool_id.clone();
+    let tool_id = request.tool_id;
 
     let shared_progress = Arc::new(Mutex::new(None));
     let stop_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -36,7 +36,7 @@ pub async fn start_scan(
 
     {
         let mut persistent = state.persistent.lock().unwrap();
-        let tool = persistent.tools.entry(tool_id.clone()).or_default();
+        let tool = persistent.tools.entry(tool_id).or_default();
         tool.status = "running".to_string();
         tool.scan_id = Some(scan_id.clone());
         tool.results = None;
@@ -48,7 +48,7 @@ pub async fn start_scan(
     }
 
     let worker_stop_flag = Arc::clone(&stop_flag);
-    log::info!("Starting scan {scan_id} for tool {tool_id}");
+    log::info!("Starting scan {scan_id} for {tool_id:?}");
     let worker = spawn_blocking(move || run_scan(request, shared_progress, worker_stop_flag));
     tokio::spawn(finish_scan(
         state,
@@ -70,7 +70,7 @@ pub async fn start_scan(
 async fn finish_scan(
     state: Arc<AppState>,
     scan_id: String,
-    tool_id: String,
+    tool_id: Tool,
     stop_flag: Arc<std::sync::atomic::AtomicBool>,
     worker: JoinHandle<Result<ScanResults, String>>,
 ) {
@@ -317,7 +317,7 @@ mod tests {
             .expect("persistent state")
             .tools
             .insert(
-                "same-music".to_string(),
+                Tool::SameMusic,
                 crate::state::ToolState {
                     status: "running".to_string(),
                     scan_id: Some(scan_id.clone()),
@@ -329,7 +329,7 @@ mod tests {
         finish_scan(
             Arc::clone(&state),
             scan_id.clone(),
-            "same-music".to_string(),
+            Tool::SameMusic,
             stop_flag,
             worker,
         )
@@ -342,7 +342,7 @@ mod tests {
         let saved: crate::state::AppPersistentState =
             serde_json::from_slice(&std::fs::read(&state.state_path).expect("saved state"))
                 .expect("valid saved state");
-        let tool = &saved.tools["same-music"];
+        let tool = &saved.tools[&Tool::SameMusic];
         assert_eq!(tool.status, "error");
         assert_eq!(tool.error, response.error);
         assert!(tool.scan_id.is_none());

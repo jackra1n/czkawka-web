@@ -46,8 +46,8 @@ pub struct ScanRequest {
     pub hide_hard_links: bool,
     #[serde(default = "default_min_file_size")]
     pub min_file_size: u64,
-    #[serde(default = "default_tool_id")]
-    pub tool_id: String,
+    #[serde(default)]
+    pub tool_id: Tool,
     // Big files configuration
     #[serde(default)]
     pub number_of_files: Option<u32>,
@@ -97,7 +97,7 @@ pub struct ScanRequest {
 
 #[derive(Debug, Deserialize)]
 pub struct FixRequest {
-    pub tool_id: String,
+    pub tool_id: Tool,
     pub files: Vec<String>,
     // Bad names fix params
     #[serde(default)]
@@ -136,10 +136,6 @@ fn default_min_file_size() -> u64 {
     8192
 }
 
-fn default_tool_id() -> String {
-    "duplicates".to_string()
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ScanResponse {
     pub id: String,
@@ -165,23 +161,33 @@ pub struct ScanResults {
     pub groups: Vec<FileGroup>,
 }
 
-const SINGLE_FILE_TOOLS: [&str; 9] = [
-    "empty-folders",
-    "big-files",
-    "empty-files",
-    "temporary",
-    "invalid-symlinks",
-    "broken-files",
-    "bad-extensions",
-    "exif-remover",
-    "bad-names",
-];
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Tool {
+    #[default]
+    Duplicates,
+    EmptyFolders,
+    BigFiles,
+    EmptyFiles,
+    Temporary,
+    SimilarImages,
+    SimilarVideos,
+    SameMusic,
+    InvalidSymlinks,
+    BrokenFiles,
+    BadExtensions,
+    BadNames,
+    ExifRemover,
+}
 
-pub fn min_group_size(tool_id: &str) -> usize {
-    if SINGLE_FILE_TOOLS.contains(&tool_id) {
-        1
-    } else {
-        2
+impl Tool {
+    pub fn min_group_size(self) -> usize {
+        use Tool::*;
+        match self {
+            Duplicates | SimilarImages | SimilarVideos | SameMusic => 2,
+            EmptyFolders | BigFiles | EmptyFiles | Temporary | InvalidSymlinks | BrokenFiles
+            | BadExtensions | BadNames | ExifRemover => 1,
+        }
     }
 }
 
@@ -257,7 +263,7 @@ pub struct BrowserDirectoryResponse {
 
 #[derive(Debug, Deserialize)]
 pub struct DeleteRequest {
-    pub tool_id: String,
+    pub tool_id: Tool,
     pub files: Vec<String>,
 }
 
@@ -284,7 +290,7 @@ pub enum LinkType {
 
 #[derive(Debug, Deserialize)]
 pub struct LinkRequest {
-    pub tool_id: String,
+    pub tool_id: Tool,
     pub link_type: LinkType,
     pub files: Vec<String>,
 }
@@ -369,7 +375,7 @@ mod tests {
     #[test]
     fn single_file_tools_keep_remaining_groups() {
         let mut r = results(vec![group(&["/a"]), group(&["/b"]), group(&["/c"])]);
-        r.remove_files(&HashSet::from(["/a"]), min_group_size("broken-files"));
+        r.remove_files(&HashSet::from(["/a"]), Tool::BrokenFiles.min_group_size());
         assert_eq!(r.total_groups, 2);
         assert_eq!(r.total_items, 2);
     }
@@ -377,7 +383,10 @@ mod tests {
     #[test]
     fn group_tools_drop_groups_without_duplicates() {
         let mut r = results(vec![group(&["/a", "/b"]), group(&["/c", "/d", "/e"])]);
-        r.remove_files(&HashSet::from(["/a", "/c"]), min_group_size("duplicates"));
+        r.remove_files(
+            &HashSet::from(["/a", "/c"]),
+            Tool::Duplicates.min_group_size(),
+        );
         assert_eq!(r.total_groups, 1);
         assert_eq!(r.total_items, 2);
         assert_eq!(r.wasted_bytes, 10);

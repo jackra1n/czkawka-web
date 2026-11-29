@@ -7,7 +7,7 @@ use axum::{
 };
 
 use crate::models::{
-    AppState, BrowserDirectoryResponse, DefaultsResponse, UpdateDirectoriesRequest,
+    AppState, BrowserDirectoryResponse, DefaultsResponse, Tool, UpdateDirectoriesRequest,
     UpdateLastBrowserDirectoryRequest, UpdateToolStateRequest,
 };
 use crate::state;
@@ -88,7 +88,7 @@ pub async fn update_last_browser_directory(
 
 pub async fn update_tool_state(
     State(state): State<Arc<AppState>>,
-    Path(tool_id): Path<String>,
+    Path(tool_id): Path<Tool>,
     Json(request): Json<UpdateToolStateRequest>,
 ) -> StatusCode {
     let mut persistent = state.persistent.lock().unwrap();

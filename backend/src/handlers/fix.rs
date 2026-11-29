@@ -10,7 +10,7 @@ use czkawka_core::tools::bad_names::core::check_and_generate_new_name;
 use czkawka_core::tools::exif_remover::core::{clean_exif_tags, extract_exif_tags_public};
 
 use crate::handlers::files::{NOT_IN_RESULTS, partition_result_files};
-use crate::models::{AppState, FailedFix, FixRequest, FixResponse, ScannedFile};
+use crate::models::{AppState, FailedFix, FixRequest, FixResponse, ScannedFile, Tool};
 use crate::scanners::bad_extensions::proper_extension;
 use crate::state;
 
@@ -19,8 +19,8 @@ pub async fn fix_files(
     Json(request): Json<FixRequest>,
 ) -> (StatusCode, Json<FixResponse>) {
     if !matches!(
-        request.tool_id.as_str(),
-        "exif-remover" | "bad-names" | "bad-extensions"
+        request.tool_id,
+        Tool::ExifRemover | Tool::BadNames | Tool::BadExtensions
     ) {
         return (
             StatusCode::BAD_REQUEST,
@@ -28,13 +28,13 @@ pub async fn fix_files(
                 fixed: vec![],
                 failed: vec![FailedFix {
                     path: String::new(),
-                    error: format!("Unsupported fix tool_id: {}", request.tool_id),
+                    error: "This tool has no fix action".to_string(),
                 }],
             }),
         );
     }
 
-    let (files, unknown) = partition_result_files(&state, &request.tool_id, &request.files);
+    let (files, unknown) = partition_result_files(&state, request.tool_id, &request.files);
     let mut failed: Vec<FailedFix> = unknown
         .into_iter()
         .map(|path| FailedFix {
@@ -43,7 +43,7 @@ pub async fn fix_files(
         })
         .collect();
 
-    let tool_id = request.tool_id.clone();
+    let tool_id = request.tool_id;
     let fixed = match tokio::task::spawn_blocking(move || fix_all(&request, files)).await {
         Ok((fixed, mut fix_failed)) => {
             failed.append(&mut fix_failed);
@@ -63,7 +63,7 @@ pub async fn fix_files(
         let fixed_set: HashSet<&str> = fixed.iter().map(String::as_str).collect();
         let mut persistent = state.persistent.lock().unwrap();
         if let Some(tool) = persistent.tools.get_mut(&tool_id) {
-            tool.remove_files(&tool_id, &fixed_set);
+            tool.remove_files(tool_id, &fixed_set);
             if let Err(e) = state::save_state(&state.state_path, &persistent) {
                 log::error!("Failed to save state after fixing files: {e}");
             }
@@ -78,9 +78,9 @@ fn fix_all(request: &FixRequest, files: Vec<ScannedFile>) -> (Vec<String>, Vec<F
     let mut fixed = Vec::new();
     let mut failed = Vec::new();
     for file in files {
-        let result = match request.tool_id.as_str() {
-            "exif-remover" => fix_exif(&file.path),
-            "bad-names" => fix_bad_name(&file.path, &name_issues),
+        let result = match request.tool_id {
+            Tool::ExifRemover => fix_exif(&file.path),
+            Tool::BadNames => fix_bad_name(&file.path, &name_issues),
             _ => fix_bad_extension(&file),
         };
         match result {

@@ -3,16 +3,16 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::models::{ScanResults, min_group_size};
+use crate::models::{ScanResults, Tool};
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AppPersistentState {
     #[serde(default)]
     pub directories: Directories,
-    #[serde(default)]
-    pub tools: HashMap<String, ToolState>,
+    #[serde(default, deserialize_with = "known_tools")]
+    pub tools: HashMap<Tool, ToolState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_browser_directory: Option<String>,
 }
@@ -42,9 +42,9 @@ pub struct ToolState {
 }
 
 impl ToolState {
-    pub fn remove_files(&mut self, tool_id: &str, removed: &HashSet<&str>) {
+    pub fn remove_files(&mut self, tool: Tool, removed: &HashSet<&str>) {
         if let Some(results) = &mut self.results {
-            results.remove_files(removed, min_group_size(tool_id));
+            results.remove_files(removed, tool.min_group_size());
         }
         let remaining: HashSet<&str> = self
             .results
@@ -56,6 +56,20 @@ impl ToolState {
         self.checked_files
             .retain(|p| remaining.contains(p.as_str()));
     }
+}
+
+// Skip tools this version doesn't know instead of rejecting the whole state file
+fn known_tools<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<HashMap<Tool, ToolState>, D::Error> {
+    let tools = HashMap::<String, ToolState>::deserialize(deserializer)?;
+    Ok(tools
+        .into_iter()
+        .filter_map(|(id, tool)| {
+            let id = serde_json::from_value(serde_json::Value::String(id)).ok()?;
+            Some((id, tool))
+        })
+        .collect())
 }
 
 fn default_idle() -> String {
@@ -116,5 +130,16 @@ mod tests {
             "{ not json"
         );
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn skips_unknown_tools() {
+        let state: AppPersistentState = serde_json::from_str(
+            r#"{"tools": {"duplicates": {"status": "completed"}, "retired-tool": {}}}"#,
+        )
+        .unwrap();
+
+        assert_eq!(state.tools.len(), 1);
+        assert_eq!(state.tools[&Tool::Duplicates].status, "completed");
     }
 }
