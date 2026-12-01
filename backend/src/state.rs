@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -96,19 +98,35 @@ pub fn load_state(path: &Path) -> AppPersistentState {
         })
 }
 
-pub fn save_state(path: &Path, state: &AppPersistentState) -> io::Result<()> {
+pub fn save_state(state: &Mutex<AppPersistentState>, path: &Path) -> io::Result<()> {
+    // Serializing under the write lock keeps an older snapshot from landing after a newer one
+    static WRITE_LOCK: Mutex<()> = Mutex::new(());
+    let _write = WRITE_LOCK.lock().unwrap();
+    let content = serde_json::to_vec(&*state.lock().unwrap()).map_err(io::Error::other)?;
+
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let content = serde_json::to_string_pretty(state)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     let temp_path = path.with_extension("tmp");
     let mut file = fs::File::create(&temp_path)?;
-    file.write_all(content.as_bytes())?;
+    file.write_all(&content)?;
     file.sync_all()?;
     drop(file);
-    fs::rename(temp_path, path)?;
-    Ok(())
+    fs::rename(temp_path, path)
+}
+
+// Saves run on their own thread and save requests that arrive during a write are merged into one
+pub fn spawn_saver(state: Arc<Mutex<AppPersistentState>>, path: PathBuf) -> mpsc::Sender<()> {
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        while receiver.recv().is_ok() {
+            while receiver.try_recv().is_ok() {}
+            if let Err(e) = save_state(&state, &path) {
+                log::error!("Failed to save state: {e}");
+            }
+        }
+    });
+    sender
 }
 
 #[cfg(test)]
@@ -129,6 +147,21 @@ mod tests {
             fs::read_to_string(dir.join("state.json.bad")).unwrap(),
             "{ not json"
         );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn saves_compact_state() {
+        let dir = std::env::temp_dir().join(format!("czkawka-state-test-{}", uuid::Uuid::new_v4()));
+        let path = dir.join("state.json");
+        let mut state = AppPersistentState::default();
+        state.directories.included.push("/data".to_string());
+
+        save_state(&Mutex::new(state), &path).unwrap();
+
+        let saved: AppPersistentState = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved.directories.included, ["/data"]);
+        assert!(!dir.join("state.tmp").exists());
         fs::remove_dir_all(dir).unwrap();
     }
 

@@ -12,7 +12,6 @@ use czkawka_core::tools::exif_remover::core::{clean_exif_tags, extract_exif_tags
 use crate::handlers::files::{NOT_IN_RESULTS, partition_result_files};
 use crate::models::{AppState, FailedFix, FixRequest, FixResponse, ScannedFile, Tool};
 use crate::scanners::bad_extensions::proper_extension;
-use crate::state;
 
 pub async fn fix_files(
     State(state): State<Arc<AppState>>,
@@ -64,9 +63,7 @@ pub async fn fix_files(
         let mut persistent = state.persistent.lock().unwrap();
         if let Some(tool) = persistent.tools.get_mut(&tool_id) {
             tool.remove_files(tool_id, &fixed_set);
-            if let Err(e) = state::save_state(&state.state_path, &persistent) {
-                log::error!("Failed to save state after fixing files: {e}");
-            }
+            state.save();
         }
     }
 

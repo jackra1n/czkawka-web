@@ -15,7 +15,6 @@ use crate::models::{
     AppState, DeleteRequest, DeleteResponse, FailedDeletion, FailedLink, FileQuery, LinkRequest,
     LinkResponse, LinkType, ScannedFile, Tool,
 };
-use crate::state;
 use czkawka_core::common::{make_file_symlink, make_hard_link};
 
 pub const NOT_IN_RESULTS: &str = "File not found in scan results";
@@ -85,9 +84,7 @@ pub async fn delete_files(
         if let Some(tool) = persistent.tools.get_mut(&request.tool_id) {
             tool.remove_files(request.tool_id, &removed);
 
-            if let Err(e) = state::save_state(&state.state_path, &persistent) {
-                log::error!("Failed to save state after deletion: {e}");
-            }
+            state.save();
         }
     }
 
@@ -340,9 +337,7 @@ pub async fn link_files(
         let mut persistent = state.persistent.lock().unwrap();
         if let Some(tool) = persistent.tools.get_mut(&request.tool_id) {
             tool.remove_files(request.tool_id, &linked_set);
-            if let Err(e) = state::save_state(&state.state_path, &persistent) {
-                log::error!("Failed to save state after linking files: {e}");
-            }
+            state.save();
         }
     }
 
@@ -443,11 +438,7 @@ mod tests {
                 files: vec![file(&paths[2]), file(&paths[3])],
             },
         ];
-        let state = Arc::new(AppState {
-            scans: Default::default(),
-            persistent: Default::default(),
-            state_path: dir.join("state.json"),
-        });
+        let state = Arc::new(AppState::in_memory());
         state.persistent.lock().unwrap().tools.insert(
             Tool::Duplicates,
             ToolState {

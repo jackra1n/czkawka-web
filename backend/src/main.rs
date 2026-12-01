@@ -1,7 +1,5 @@
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::Mutex;
 
 use axum::{
     Router,
@@ -38,10 +36,6 @@ async fn main() {
             tool.scan_id = None;
         }
     }
-    if let Err(e) = state::save_state(&state_path, &persistent_state) {
-        log::warn!("Failed to save cleaned state on startup: {e}");
-    }
-
     let port = std::env::var("PORT")
         .ok()
         .and_then(|p| p.parse::<u16>().ok())
@@ -49,11 +43,8 @@ async fn main() {
 
     log::info!("Backend starting on 0.0.0.0:{port}");
 
-    let app_state = Arc::new(models::AppState {
-        scans: Arc::new(Mutex::new(HashMap::new())),
-        persistent: Arc::new(Mutex::new(persistent_state)),
-        state_path,
-    });
+    let app_state = Arc::new(models::AppState::new(persistent_state, state_path));
+    app_state.save();
 
     let frontend_build_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../frontend/build");
 

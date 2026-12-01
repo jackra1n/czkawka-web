@@ -1,15 +1,41 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, mpsc};
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone)]
+use crate::state::{self, AppPersistentState};
+
 pub struct AppState {
-    pub scans: Arc<Mutex<HashMap<String, RunningScan>>>,
-    pub persistent: Arc<Mutex<crate::state::AppPersistentState>>,
-    pub state_path: PathBuf,
+    pub scans: Mutex<HashMap<String, RunningScan>>,
+    pub persistent: Arc<Mutex<AppPersistentState>>,
+    saver: mpsc::Sender<()>,
+}
+
+impl AppState {
+    pub fn new(persistent: AppPersistentState, state_path: PathBuf) -> Self {
+        let persistent = Arc::new(Mutex::new(persistent));
+        let saver = state::spawn_saver(Arc::clone(&persistent), state_path);
+        AppState {
+            scans: Mutex::default(),
+            persistent,
+            saver,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn in_memory() -> Self {
+        let (saver, _) = mpsc::channel();
+        AppState {
+            scans: Mutex::default(),
+            persistent: Arc::default(),
+            saver,
+        }
+    }
+
+    pub fn save(&self) {
+        let _ = self.saver.send(());
+    }
 }
 
 pub type SharedProgress = Arc<Mutex<Option<ScanProgress>>>;

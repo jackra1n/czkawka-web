@@ -14,7 +14,6 @@ use crate::models::{
     AppState, RunningScan, ScanRequest, ScanResponse, ScanResults, ScanStatusResponse, Tool,
 };
 use crate::scan::run_scan;
-use crate::state;
 
 pub async fn start_scan(
     State(state): State<Arc<AppState>>,
@@ -42,9 +41,7 @@ pub async fn start_scan(
         tool.results = None;
         tool.error = None;
         tool.checked_files.clear();
-        if let Err(e) = state::save_state(&state.state_path, &persistent) {
-            log::error!("Failed to save state at scan start: {e}");
-        }
+        state.save();
     }
 
     let worker_stop_flag = Arc::clone(&stop_flag);
@@ -100,9 +97,7 @@ async fn finish_scan(
                 Ok(results) => ("completed".to_string(), Some(results), None),
                 Err(e) => ("error".to_string(), None, Some(e)),
             };
-            if let Err(e) = state::save_state(&state.state_path, &persistent) {
-                log::error!("Failed to save state after scan {scan_id}: {e}");
-            }
+            state.save();
         }
     }
 
@@ -178,20 +173,15 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    fn test_state() -> Arc<AppState> {
+    fn test_state() -> (Arc<AppState>, std::path::PathBuf) {
         let directory = std::env::temp_dir().join(format!("czkawka-scan-test-{}", Uuid::new_v4()));
         std::fs::create_dir(&directory).expect("create test directory");
-        Arc::new(AppState {
-            scans: Default::default(),
-            persistent: Default::default(),
-            state_path: directory.join("state.json"),
-        })
+        (Arc::new(AppState::in_memory()), directory)
     }
 
     #[tokio::test]
     async fn content_scan_completes_without_audio_files() {
-        let state = test_state();
-        let directory = state.state_path.parent().expect("test directory");
+        let (state, directory) = test_state();
         let request = serde_json::from_value(serde_json::json!({
             "tool_id": "same-music",
             "music_check_type": "content",
@@ -220,8 +210,7 @@ mod tests {
 
     #[tokio::test]
     async fn scan_of_missing_directory_reports_error() {
-        let state = test_state();
-        let directory = state.state_path.parent().expect("test directory");
+        let (state, directory) = test_state();
         let request = serde_json::from_value(serde_json::json!({
             "tool_id": "big-files",
             "directories": [directory.join("missing")],
@@ -248,8 +237,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn panicking_worker_publishes_and_persists_error() {
-        let state = test_state();
+    async fn panicking_worker_publishes_and_records_error() {
+        let (state, directory) = test_state();
         let scan_id = Uuid::new_v4().to_string();
         let stop_flag = Arc::new(AtomicBool::new(false));
         state.scans.lock().expect("scan state").insert(
@@ -287,15 +276,12 @@ mod tests {
         assert_eq!(response.status, "error");
         assert!(response.error.is_some());
         assert!(response.results.is_none());
-        let saved: crate::state::AppPersistentState =
-            serde_json::from_slice(&std::fs::read(&state.state_path).expect("saved state"))
-                .expect("valid saved state");
-        let tool = &saved.tools[&Tool::SameMusic];
+        let persistent = state.persistent.lock().unwrap();
+        let tool = &persistent.tools[&Tool::SameMusic];
         assert_eq!(tool.status, "error");
         assert_eq!(tool.error, response.error);
         assert!(tool.results.is_none());
         assert!(state.scans.lock().unwrap().is_empty());
-        std::fs::remove_dir_all(state.state_path.parent().expect("test directory"))
-            .expect("remove test directory");
+        std::fs::remove_dir_all(directory).expect("remove test directory");
     }
 }
