@@ -7,21 +7,17 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone)]
 pub struct AppState {
-    pub scans: Arc<Mutex<HashMap<String, ScanState>>>,
+    pub scans: Arc<Mutex<HashMap<String, RunningScan>>>,
     pub persistent: Arc<Mutex<crate::state::AppPersistentState>>,
     pub state_path: PathBuf,
 }
 
 pub type SharedProgress = Arc<Mutex<Option<ScanProgress>>>;
 
-pub enum ScanState {
-    Running {
-        progress: SharedProgress,
-        stop_flag: Arc<std::sync::atomic::AtomicBool>,
-    },
-    Completed(ScanResults),
-    Cancelled,
-    Error(String),
+// Finished scans are answered from the tool state, so only running ones live here
+pub struct RunningScan {
+    pub progress: SharedProgress,
+    pub stop_flag: Arc<std::sync::atomic::AtomicBool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

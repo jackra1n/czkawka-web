@@ -1,5 +1,6 @@
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::{
     Json,
@@ -9,30 +10,29 @@ use axum::{
 use tokio::task::{JoinHandle, spawn_blocking};
 use uuid::Uuid;
 
-use crate::models::{AppState, ScanResponse, ScanResults, ScanState, ScanStatusResponse, Tool};
+use crate::models::{
+    AppState, RunningScan, ScanRequest, ScanResponse, ScanResults, ScanStatusResponse, Tool,
+};
 use crate::scan::run_scan;
 use crate::state;
 
 pub async fn start_scan(
     State(state): State<Arc<AppState>>,
-    Json(request): Json<crate::models::ScanRequest>,
+    Json(request): Json<ScanRequest>,
 ) -> (StatusCode, Json<ScanResponse>) {
     let scan_id = Uuid::new_v4().to_string();
     let tool_id = request.tool_id;
 
     let shared_progress = Arc::new(Mutex::new(None));
-    let stop_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop_flag = Arc::new(AtomicBool::new(false));
 
-    {
-        let mut scans = state.scans.lock().unwrap();
-        scans.insert(
-            scan_id.clone(),
-            ScanState::Running {
-                progress: Arc::clone(&shared_progress),
-                stop_flag: Arc::clone(&stop_flag),
-            },
-        );
-    }
+    state.scans.lock().unwrap().insert(
+        scan_id.clone(),
+        RunningScan {
+            progress: Arc::clone(&shared_progress),
+            stop_flag: Arc::clone(&stop_flag),
+        },
+    );
 
     {
         let mut persistent = state.persistent.lock().unwrap();
@@ -71,7 +71,7 @@ async fn finish_scan(
     state: Arc<AppState>,
     scan_id: String,
     tool_id: Tool,
-    stop_flag: Arc<std::sync::atomic::AtomicBool>,
+    stop_flag: Arc<AtomicBool>,
     worker: JoinHandle<Result<ScanResults, String>>,
 ) {
     let result = match worker.await {
@@ -81,124 +81,59 @@ async fn finish_scan(
             Err("Scan worker failed unexpectedly. See server logs for details.".to_string())
         }
     };
+    let cancelled = stop_flag.load(Ordering::Relaxed);
+    match (&result, cancelled) {
+        (_, true) => log::info!("Scan {scan_id} was cancelled"),
+        (Ok(results), _) => log::info!(
+            "Scan {scan_id} completed with {} groups",
+            results.total_groups
+        ),
+        (Err(e), _) => log::error!("Scan {scan_id} error: {e}"),
+    }
 
-    if stop_flag.load(std::sync::atomic::Ordering::Relaxed) {
-        log::info!("Scan {scan_id} was cancelled");
-        {
-            let mut scans = state.scans.lock().unwrap();
-            scans.insert(scan_id.clone(), ScanState::Cancelled);
-        }
-
+    {
         let mut persistent = state.persistent.lock().unwrap();
         let tool = persistent.tools.entry(tool_id).or_default();
         if tool.scan_id.as_ref() == Some(&scan_id) {
-            tool.status = "idle".to_string();
-            tool.scan_id = None;
-            tool.results = None;
-            tool.error = None;
+            (tool.status, tool.results, tool.error) = match result {
+                _ if cancelled => ("idle".to_string(), None, None),
+                Ok(results) => ("completed".to_string(), Some(results), None),
+                Err(e) => ("error".to_string(), None, Some(e)),
+            };
             if let Err(e) = state::save_state(&state.state_path, &persistent) {
-                log::error!("Failed to save state at scan cancellation: {e}");
-            }
-        }
-        return;
-    }
-
-    match result {
-        Ok(results) => {
-            log::info!(
-                "Scan {scan_id} completed with {} groups",
-                results.total_groups
-            );
-            {
-                let mut scans = state.scans.lock().unwrap();
-                scans.insert(scan_id.clone(), ScanState::Completed(results.clone()));
-            }
-
-            let mut persistent = state.persistent.lock().unwrap();
-            let tool = persistent.tools.entry(tool_id).or_default();
-            if tool.scan_id.as_ref() == Some(&scan_id) {
-                tool.status = "completed".to_string();
-                tool.results = Some(results);
-                tool.scan_id = None;
-                tool.error = None;
-                if let Err(e) = state::save_state(&state.state_path, &persistent) {
-                    log::error!("Failed to save state at scan completion: {e}");
-                }
-            }
-        }
-        Err(e) => {
-            log::error!("Scan {scan_id} error: {e}");
-            {
-                let mut scans = state.scans.lock().unwrap();
-                scans.insert(scan_id.clone(), ScanState::Error(e.clone()));
-            }
-
-            let mut persistent = state.persistent.lock().unwrap();
-            let tool = persistent.tools.entry(tool_id).or_default();
-            if tool.scan_id.as_ref() == Some(&scan_id) {
-                tool.status = "error".to_string();
-                tool.error = Some(e);
-                tool.scan_id = None;
-                tool.results = None;
-                if let Err(e) = state::save_state(&state.state_path, &persistent) {
-                    log::error!("Failed to save state at scan error: {e}");
-                }
+                log::error!("Failed to save state after scan {scan_id}: {e}");
             }
         }
     }
+
+    state.scans.lock().unwrap().remove(&scan_id);
 }
 
 pub async fn get_scan_status(
     State(state): State<Arc<AppState>>,
     Path(scan_id): Path<String>,
 ) -> (StatusCode, Json<ScanStatusResponse>) {
-    let scans = state.scans.lock().unwrap();
+    if let Some(scan) = state.scans.lock().unwrap().get(&scan_id) {
+        let progress = scan.progress.lock().unwrap().clone();
+        return (
+            StatusCode::OK,
+            Json(ScanStatusResponse {
+                id: scan_id,
+                status: "running".to_string(),
+                progress,
+                results: None,
+                error: None,
+            }),
+        );
+    }
 
-    match scans.get(&scan_id) {
-        Some(ScanState::Running { progress, .. }) => {
-            let progress_data = progress.lock().unwrap().clone();
-            (
-                StatusCode::OK,
-                Json(ScanStatusResponse {
-                    id: scan_id,
-                    status: "running".to_string(),
-                    progress: progress_data,
-                    results: None,
-                    error: None,
-                }),
-            )
-        }
-        Some(ScanState::Completed(results)) => (
-            StatusCode::OK,
-            Json(ScanStatusResponse {
-                id: scan_id,
-                status: "completed".to_string(),
-                progress: None,
-                results: Some(results.clone()),
-                error: None,
-            }),
-        ),
-        Some(ScanState::Cancelled) => (
-            StatusCode::OK,
-            Json(ScanStatusResponse {
-                id: scan_id,
-                status: "cancelled".to_string(),
-                progress: None,
-                results: None,
-                error: None,
-            }),
-        ),
-        Some(ScanState::Error(err)) => (
-            StatusCode::OK,
-            Json(ScanStatusResponse {
-                id: scan_id,
-                status: "error".to_string(),
-                progress: None,
-                results: None,
-                error: Some(err.clone()),
-            }),
-        ),
-        None => (
+    let persistent = state.persistent.lock().unwrap();
+    let Some(tool) = persistent
+        .tools
+        .values()
+        .find(|t| t.scan_id.as_ref() == Some(&scan_id))
+    else {
+        return (
             StatusCode::NOT_FOUND,
             Json(ScanStatusResponse {
                 id: scan_id,
@@ -207,27 +142,40 @@ pub async fn get_scan_status(
                 results: None,
                 error: None,
             }),
-        ),
-    }
+        );
+    };
+    let status = match tool.status.as_str() {
+        "idle" => "cancelled",
+        status => status,
+    };
+    (
+        StatusCode::OK,
+        Json(ScanStatusResponse {
+            id: scan_id,
+            status: status.to_string(),
+            progress: None,
+            results: tool.results.clone(),
+            error: tool.error.clone(),
+        }),
+    )
 }
 
 pub async fn cancel_scan(
     State(state): State<Arc<AppState>>,
     Path(scan_id): Path<String>,
 ) -> StatusCode {
-    let scans = state.scans.lock().unwrap();
-    if let Some(ScanState::Running { stop_flag, .. }) = scans.get(&scan_id) {
-        stop_flag.store(true, std::sync::atomic::Ordering::Relaxed);
-        StatusCode::OK
-    } else {
-        StatusCode::NOT_FOUND
+    match state.scans.lock().unwrap().get(&scan_id) {
+        Some(scan) => {
+            scan.stop_flag.store(true, Ordering::Relaxed);
+            StatusCode::OK
+        }
+        None => StatusCode::NOT_FOUND,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicBool;
     use std::time::Duration;
 
     fn test_state() -> Arc<AppState> {
@@ -306,7 +254,7 @@ mod tests {
         let stop_flag = Arc::new(AtomicBool::new(false));
         state.scans.lock().expect("scan state").insert(
             scan_id.clone(),
-            ScanState::Running {
+            RunningScan {
                 progress: Default::default(),
                 stop_flag: Arc::clone(&stop_flag),
             },
@@ -345,8 +293,8 @@ mod tests {
         let tool = &saved.tools[&Tool::SameMusic];
         assert_eq!(tool.status, "error");
         assert_eq!(tool.error, response.error);
-        assert!(tool.scan_id.is_none());
         assert!(tool.results.is_none());
+        assert!(state.scans.lock().unwrap().is_empty());
         std::fs::remove_dir_all(state.state_path.parent().expect("test directory"))
             .expect("remove test directory");
     }
