@@ -84,8 +84,35 @@ async fn main() {
             ServeDir::new(&frontend_build_dir)
                 .fallback(ServeFile::new(frontend_build_dir.join("index.html"))),
         )
-        .with_state(app_state);
+        .with_state(Arc::clone(&app_state));
 
     let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .unwrap();
+
+    log::info!("Shutting down");
+    if let Err(e) = app_state.save_now() {
+        log::error!("Failed to save state on shutdown: {e}");
+    }
+    // Exit right away instead of waiting for running scans to finish
+    std::process::exit(0);
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("listen for SIGTERM")
+            .recv()
+            .await;
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
 }

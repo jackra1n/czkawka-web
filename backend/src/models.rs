@@ -9,16 +9,18 @@ use crate::state::{self, AppPersistentState};
 pub struct AppState {
     pub scans: Mutex<HashMap<String, RunningScan>>,
     pub persistent: Arc<Mutex<AppPersistentState>>,
+    state_path: PathBuf,
     saver: mpsc::Sender<()>,
 }
 
 impl AppState {
     pub fn new(persistent: AppPersistentState, state_path: PathBuf) -> Self {
         let persistent = Arc::new(Mutex::new(persistent));
-        let saver = state::spawn_saver(Arc::clone(&persistent), state_path);
+        let saver = state::spawn_saver(Arc::clone(&persistent), state_path.clone());
         AppState {
             scans: Mutex::default(),
             persistent,
+            state_path,
             saver,
         }
     }
@@ -29,12 +31,17 @@ impl AppState {
         AppState {
             scans: Mutex::default(),
             persistent: Arc::default(),
+            state_path: PathBuf::new(),
             saver,
         }
     }
 
     pub fn save(&self) {
         let _ = self.saver.send(());
+    }
+
+    pub fn save_now(&self) -> std::io::Result<()> {
+        state::save_state(&self.persistent, &self.state_path)
     }
 }
 
