@@ -29,7 +29,7 @@ pub struct Directories {
     pub excluded_items: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolState {
     #[serde(default = "default_idle")]
     pub status: String,
@@ -41,6 +41,18 @@ pub struct ToolState {
     pub results: Option<ScanResults>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checked_files: Vec<String>,
+}
+
+impl Default for ToolState {
+    fn default() -> Self {
+        ToolState {
+            status: default_idle(),
+            scan_id: None,
+            error: None,
+            results: None,
+            checked_files: Vec::new(),
+        }
+    }
 }
 
 impl ToolState {

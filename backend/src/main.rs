@@ -31,7 +31,8 @@ async fn main() {
 
     let mut persistent_state = state::load_state(&state_path);
     for tool in persistent_state.tools.values_mut() {
-        if tool.status == "running" {
+        // Older versions saved never-scanned tools with an empty status
+        if tool.status == "running" || tool.status.is_empty() {
             tool.status = "idle".to_string();
             tool.scan_id = None;
         }
