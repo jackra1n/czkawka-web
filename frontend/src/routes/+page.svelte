@@ -19,7 +19,8 @@
 	import { DEFAULT_TOOL_CONFIGS } from '$lib/defaults';
 
 	// ---- State ----
-	let backendState = $state<AppState | null>(null);
+	// Plain cache of the saved state of every tool, the template never reads it
+	let backendState: AppState | null = null;
 	let stateLoaded = $state(false);
 
 	let includedDirs = $state<string[]>([]);
@@ -37,7 +38,7 @@
 
 	let scanState = $state<'idle' | 'running' | 'cancelling' | 'completed' | 'error'>('idle');
 	let scanError = $state('');
-	let scanResults = $state<ScanResultsType | null>(null);
+	let scanResults = $state.raw<ScanResultsType | null>(null);
 	let scanProgress = $state<ScanProgress | null>(null);
 	let scanId = $state('');
 	const checkedFiles = new SvelteSet<string>();
@@ -130,14 +131,17 @@
 		return new Set(results?.groups.flatMap((g) => g.files.map((f) => f.path)));
 	}
 
-	function pruneResults(results: ScanResultsType, removed: Set<string>, minSize: number) {
-		for (const group of results.groups) {
-			group.files = group.files.filter((f) => !removed.has(f.path));
-		}
-		results.groups = results.groups.filter((g) => g.files.length >= minSize);
-		results.total_groups = results.groups.length;
-		results.total_items = results.groups.reduce((sum, g) => sum + g.files.length, 0);
-		results.wasted_bytes = results.groups.reduce((sum, g) => sum + g.size * (g.files.length - 1), 0);
+	function pruneResults(results: ScanResultsType, removed: Set<string>, minSize: number): ScanResultsType {
+		const groups = results.groups
+			.map((g) => ({ ...g, files: g.files.filter((f) => !removed.has(f.path)) }))
+			.filter((g) => g.files.length >= minSize);
+		return {
+			...results,
+			groups,
+			total_groups: groups.length,
+			total_items: groups.reduce((sum, g) => sum + g.files.length, 0),
+			wasted_bytes: groups.reduce((sum, g) => sum + g.size * (g.files.length - 1), 0),
+		};
 	}
 
 	function removeFiles(toolId: string, paths: string[]) {
@@ -147,12 +151,12 @@
 		if (toolId !== activeTool) {
 			const tool = backendState?.tools[toolId];
 			if (!tool) return;
-			if (tool.results) pruneResults(tool.results, removed, minSize);
+			if (tool.results) tool.results = pruneResults(tool.results, removed, minSize);
 			const remaining = resultPaths(tool.results);
 			tool.checked_files = tool.checked_files?.filter((p) => remaining.has(p));
 			return;
 		}
-		if (scanResults) pruneResults(scanResults, removed, minSize);
+		if (scanResults) scanResults = pruneResults(scanResults, removed, minSize);
 		const remaining = resultPaths(scanResults);
 		for (const path of [...checkedFiles]) {
 			if (!remaining.has(path)) checkedFiles.delete(path);
