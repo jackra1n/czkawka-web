@@ -249,14 +249,22 @@ export function getFileUrl(path: string): string {
 	return `${API_BASE}/api/file?path=${encodeURIComponent(path)}`;
 }
 
+const TEXT_PREVIEW_CHARS = 3000;
+const TEXT_PREVIEW_BYTES = 16384;
+
 export async function fetchFileText(path: string, signal?: AbortSignal): Promise<string> {
-	const res = await fetch(getFileUrl(path), { signal });
+	const res = await fetch(getFileUrl(path), {
+		signal,
+		headers: { Range: `bytes=0-${TEXT_PREVIEW_BYTES - 1}` },
+	});
 	if (!res.ok) {
 		const text = await res.text().catch(() => 'Unknown error');
 		throw new Error(`HTTP ${res.status}: ${text}`);
 	}
 	const text = await res.text();
-	return text.length > 3000 ? text.slice(0, 3000) + '\n\n... (truncated)' : text;
+	const fileSize = Number(res.headers.get('content-range')?.split('/')[1] ?? 0);
+	const truncated = text.length > TEXT_PREVIEW_CHARS || fileSize > TEXT_PREVIEW_BYTES;
+	return truncated ? text.slice(0, TEXT_PREVIEW_CHARS) + '\n\n... (truncated)' : text;
 }
 
 export const api = {
