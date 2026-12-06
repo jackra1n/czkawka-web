@@ -4,6 +4,7 @@
 	import type { ScanResults, ScannedFile } from '$lib/api';
 	import ConfirmModal from './ConfirmModal.svelte';
 	import { TOOL, type ToolId } from '$lib/tools';
+	import { pixelCount } from '$lib/results';
 
 	let {
 		scanResults,
@@ -53,13 +54,6 @@
 		selectOpen = false;
 	}
 
-	function getPixelCount(dimensions?: string): number {
-		if (!dimensions) return 0;
-		const match = dimensions.match(/^(\d+)x(\d+)$/);
-		if (!match) return 0;
-		return parseInt(match[1], 10) * parseInt(match[2], 10);
-	}
-
 	$effect(() => {
 		if (selectOpen) {
 			const handler = (e: MouseEvent) => {
@@ -104,149 +98,22 @@
 		closeDropdown();
 	}
 
-	function selectAllExceptOldest() {
+	function selectAllExcept(isBetter: (file: ScannedFile, kept: ScannedFile) => boolean) {
 		if (!scanResults) return;
 		for (const group of scanResults.groups) {
-			let oldest: ScannedFile | null = null;
+			const kept = group.files.reduce((best, file) => (isBetter(file, best) ? file : best));
 			for (const file of group.files) {
-				if (!oldest || (file.modified_date ?? 0) < (oldest.modified_date ?? 0)) {
-					oldest = file;
-				}
-			}
-			for (const file of group.files) {
-				if (file !== oldest) {
-					checkedFiles.add(file.path);
-				} else {
-					checkedFiles.delete(file.path);
-				}
+				if (file === kept) checkedFiles.delete(file.path);
+				else checkedFiles.add(file.path);
 			}
 		}
 		closeDropdown();
 	}
 
-	function selectAllExceptNewest() {
-		if (!scanResults) return;
-		for (const group of scanResults.groups) {
-			let newest: ScannedFile | null = null;
-			for (const file of group.files) {
-				if (!newest || (file.modified_date ?? 0) > (newest.modified_date ?? 0)) {
-					newest = file;
-				}
-			}
-			for (const file of group.files) {
-				if (file !== newest) {
-					checkedFiles.add(file.path);
-				} else {
-					checkedFiles.delete(file.path);
-				}
-			}
-		}
-		closeDropdown();
-	}
-
-	function selectAllExceptBiggest() {
-		if (!scanResults) return;
-		for (const group of scanResults.groups) {
-			let biggest: ScannedFile | null = null;
-			for (const file of group.files) {
-				if (!biggest) {
-					biggest = file;
-					continue;
-				}
-				const filePixels = getPixelCount(file.dimensions);
-				const biggestPixels = getPixelCount(biggest.dimensions);
-				if (filePixels > biggestPixels) {
-					biggest = file;
-				} else if (filePixels === biggestPixels) {
-					const fileSize = file.size ?? 0;
-					const biggestSize = biggest.size ?? 0;
-					if (fileSize > biggestSize) {
-						biggest = file;
-					}
-				}
-			}
-			for (const file of group.files) {
-				if (file !== biggest) {
-					checkedFiles.add(file.path);
-				} else {
-					checkedFiles.delete(file.path);
-				}
-			}
-		}
-		closeDropdown();
-	}
-
-	function selectAllExceptSmallest() {
-		if (!scanResults) return;
-		for (const group of scanResults.groups) {
-			let smallest: ScannedFile | null = null;
-			for (const file of group.files) {
-				if (!smallest) {
-					smallest = file;
-					continue;
-				}
-				const filePixels = getPixelCount(file.dimensions);
-				const smallestPixels = getPixelCount(smallest.dimensions);
-				if (filePixels < smallestPixels) {
-					smallest = file;
-				} else if (filePixels === smallestPixels) {
-					const fileSize = file.size ?? 0;
-					const smallestSize = smallest.size ?? 0;
-					if (fileSize < smallestSize) {
-						smallest = file;
-					}
-				}
-			}
-			for (const file of group.files) {
-				if (file !== smallest) {
-					checkedFiles.add(file.path);
-				} else {
-					checkedFiles.delete(file.path);
-				}
-			}
-		}
-		closeDropdown();
-	}
-
-	function selectAllExceptShortestPath() {
-		if (!scanResults) return;
-		for (const group of scanResults.groups) {
-			let shortest = group.files[0];
-			for (const file of group.files) {
-				if (file.path.length < shortest.path.length) {
-					shortest = file;
-				}
-			}
-			for (const file of group.files) {
-				if (file !== shortest) {
-					checkedFiles.add(file.path);
-				} else {
-					checkedFiles.delete(file.path);
-				}
-			}
-		}
-		closeDropdown();
-	}
-
-	function selectAllExceptLongestPath() {
-		if (!scanResults) return;
-		for (const group of scanResults.groups) {
-			let longest = group.files[0];
-			for (const file of group.files) {
-				if (file.path.length > longest.path.length) {
-					longest = file;
-				}
-			}
-			for (const file of group.files) {
-				if (file !== longest) {
-					checkedFiles.add(file.path);
-				} else {
-					checkedFiles.delete(file.path);
-				}
-			}
-		}
-		closeDropdown();
-	}
+	const byDate = (a: ScannedFile, b: ScannedFile) => (a.modified_date ?? 0) - (b.modified_date ?? 0);
+	const bySize = (a: ScannedFile, b: ScannedFile) =>
+		pixelCount(a.dimensions) - pixelCount(b.dimensions) || (a.size ?? 0) - (b.size ?? 0);
+	const byPath = (a: ScannedFile, b: ScannedFile) => a.path.length - b.path.length;
 
 	type SelectOption = { type: 'item'; label: string; action: () => void } | { type: 'separator' };
 
@@ -255,14 +122,22 @@
 		{ type: 'item', label: 'Unselect all', action: unselectAll },
 		{ type: 'item', label: 'Invert selection', action: invertSelection },
 		{ type: 'separator' },
-		{ type: 'item', label: 'Select all except oldest', action: selectAllExceptOldest },
-		{ type: 'item', label: 'Select all except newest', action: selectAllExceptNewest },
+		{ type: 'item', label: 'Select all except oldest', action: () => selectAllExcept((f, k) => byDate(f, k) < 0) },
+		{ type: 'item', label: 'Select all except newest', action: () => selectAllExcept((f, k) => byDate(f, k) > 0) },
 		{ type: 'separator' },
-		{ type: 'item', label: 'Select all except biggest', action: selectAllExceptBiggest },
-		{ type: 'item', label: 'Select all except smallest', action: selectAllExceptSmallest },
+		{ type: 'item', label: 'Select all except biggest', action: () => selectAllExcept((f, k) => bySize(f, k) > 0) },
+		{ type: 'item', label: 'Select all except smallest', action: () => selectAllExcept((f, k) => bySize(f, k) < 0) },
 		{ type: 'separator' },
-		{ type: 'item', label: 'Select all except shortest path', action: selectAllExceptShortestPath },
-		{ type: 'item', label: 'Select all except longest path', action: selectAllExceptLongestPath },
+		{
+			type: 'item',
+			label: 'Select all except shortest path',
+			action: () => selectAllExcept((f, k) => byPath(f, k) < 0),
+		},
+		{
+			type: 'item',
+			label: 'Select all except longest path',
+			action: () => selectAllExcept((f, k) => byPath(f, k) > 0),
+		},
 	];
 </script>
 
