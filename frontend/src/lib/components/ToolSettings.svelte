@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { ToolId } from '$lib/tools';
 	import type { BadNamesConfig, ToolConfig } from '$lib/api';
 	import Select from './ui/Select.svelte';
 	import NumberInput from './ui/NumberInput.svelte';
@@ -9,7 +10,7 @@
 		activeTool,
 		toolConfig = $bindable<ToolConfig>({}),
 	}: {
-		activeTool: string;
+		activeTool: ToolId;
 		toolConfig: ToolConfig;
 	} = $props();
 

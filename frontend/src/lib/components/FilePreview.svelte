@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { ToolId } from '$lib/tools';
 	import { X, Maximize2, Minimize2, GripVertical } from '@lucide/svelte';
 	import { formatBytes, getPreviewType } from '$lib/utils';
 	import { getFileUrl, fetchFileText } from '$lib/api';
@@ -26,7 +27,7 @@
 		selectedFileSize: number;
 		groupFiles: ScannedFile[];
 		groupSize: number;
-		activeTool: string;
+		activeTool: ToolId;
 		onClose: () => void;
 	} = $props();
 

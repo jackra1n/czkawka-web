@@ -1,3 +1,5 @@
+import type { ToolId } from '$lib/tools';
+
 const API_BASE = '';
 
 export interface ScanRequest {
@@ -6,7 +8,7 @@ export interface ScanRequest {
 	excluded_items?: string;
 	hide_hard_links?: boolean;
 	min_file_size?: number;
-	tool_id?: string;
+	tool_id?: ToolId;
 	// Big files options
 	number_of_files?: number;
 	search_mode?: string;
@@ -36,7 +38,7 @@ export interface ScanRequest {
 }
 
 export interface FixRequest {
-	tool_id: string;
+	tool_id: ToolId;
 	files: string[];
 	bad_name_uppercase_extension?: boolean;
 	bad_name_emoji?: boolean;
@@ -79,7 +81,6 @@ export interface ScannedFile {
 
 export interface FileGroup {
 	size: number;
-	hash: string;
 	files: ScannedFile[];
 }
 
@@ -115,7 +116,7 @@ export interface AppState {
 		excluded: string[];
 		excluded_items: string;
 	};
-	tools: Record<string, ToolState>;
+	tools: Partial<Record<ToolId, ToolState>>;
 	last_browser_directory?: string | null;
 }
 
@@ -151,7 +152,7 @@ export interface ActionNotice {
 }
 
 export interface LinkRequest {
-	tool_id: string;
+	tool_id: ToolId;
 	link_type: 'hard' | 'soft';
 	files: string[];
 }
@@ -308,14 +309,14 @@ export const api = {
 		return fetchJson('/api/browser-directory');
 	},
 
-	updateToolState(toolId: string, checkedFiles: string[]): Promise<void> {
+	updateToolState(toolId: ToolId, checkedFiles: string[]): Promise<void> {
 		return fetchVoid(`/api/state/tools/${toolId}`, {
 			method: 'POST',
 			body: JSON.stringify({ checked_files: checkedFiles }),
 		});
 	},
 
-	deleteFiles(toolId: string, files: string[]): Promise<DeleteResponse> {
+	deleteFiles(toolId: ToolId, files: string[]): Promise<DeleteResponse> {
 		return fetchJson('/api/delete', {
 			method: 'POST',
 			body: JSON.stringify({ tool_id: toolId, files }),

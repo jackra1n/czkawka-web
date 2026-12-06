@@ -3,6 +3,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { ScanResults, ScannedFile } from '$lib/api';
 	import ConfirmModal from './ConfirmModal.svelte';
+	import { TOOL, type ToolId } from '$lib/tools';
 
 	let {
 		scanResults,
@@ -14,7 +15,7 @@
 	}: {
 		scanResults: ScanResults | null;
 		checkedFiles: SvelteSet<string>;
-		activeTool: string;
+		activeTool: ToolId;
 		onDelete: () => void;
 		onFix: () => void;
 		onLink: (type: 'hard' | 'soft') => void;
@@ -28,20 +29,13 @@
 	const hasResults = $derived(!!scanResults && scanResults.groups.length > 0);
 	const hasChecked = $derived(checkedFiles.size > 0);
 
-	const showFixButton = $derived(
-		activeTool === 'exif-remover' || activeTool === 'bad-names' || activeTool === 'bad-extensions',
-	);
-	const showLinkButtons = $derived(
-		activeTool === 'duplicates' ||
-			activeTool === 'same-music' ||
-			activeTool === 'similar-images' ||
-			activeTool === 'similar-videos',
-	);
-	const fixLabel = $derived(activeTool === 'exif-remover' ? 'Clean' : 'Rename');
-	const FixIcon = $derived(activeTool === 'exif-remover' ? Sparkles : Pencil);
-	const fixConfirmTitle = $derived(activeTool === 'exif-remover' ? 'Clean EXIF Data' : 'Rename Files');
+	const fix = $derived(TOOL[activeTool].fix);
+	const showLinkButtons = $derived(TOOL[activeTool].groups);
+	const fixLabel = $derived(fix === 'clean' ? 'Clean' : 'Rename');
+	const FixIcon = $derived(fix === 'clean' ? Sparkles : Pencil);
+	const fixConfirmTitle = $derived(fix === 'clean' ? 'Clean EXIF Data' : 'Rename Files');
 	const fixConfirmMessage = $derived(
-		activeTool === 'exif-remover'
+		fix === 'clean'
 			? `Are you sure you want to remove EXIF data from ${checkedFiles.size} selected file${checkedFiles.size === 1 ? '' : 's'}?`
 			: `Are you sure you want to rename ${checkedFiles.size} selected file${checkedFiles.size === 1 ? '' : 's'}?`,
 	);
@@ -302,7 +296,7 @@
 		{/if}
 	</div>
 
-	{#if showFixButton}
+	{#if fix}
 		<button
 			type="button"
 			onclick={() => (showFixConfirm = true)}

@@ -1,38 +1,6 @@
 <script lang="ts">
-	import {
-		Copy,
-		FolderOpen,
-		ChartColumn,
-		FileX,
-		Clock,
-		Images,
-		Video,
-		Music,
-		Link,
-		TriangleAlert,
-		FileCode,
-		Camera,
-		Type,
-		PanelLeft,
-		PanelLeftClose,
-		Settings,
-	} from '@lucide/svelte';
-
-	const tools = [
-		{ id: 'duplicates', label: 'Duplicate Files', icon: Copy },
-		{ id: 'empty-folders', label: 'Empty Folders', icon: FolderOpen },
-		{ id: 'big-files', label: 'Big Files', icon: ChartColumn },
-		{ id: 'empty-files', label: 'Empty Files', icon: FileX },
-		{ id: 'temporary', label: 'Temporary Files', icon: Clock },
-		{ id: 'similar-images', label: 'Similar Images', icon: Images },
-		{ id: 'similar-videos', label: 'Similar Videos', icon: Video },
-		{ id: 'same-music', label: 'Music Duplicates', icon: Music },
-		{ id: 'invalid-symlinks', label: 'Invalid Symlinks', icon: Link },
-		{ id: 'broken-files', label: 'Broken Files', icon: TriangleAlert },
-		{ id: 'bad-extensions', label: 'Bad Extensions', icon: FileCode },
-		{ id: 'bad-names', label: 'Bad Names', icon: Type },
-		{ id: 'exif-remover', label: 'Exif Remover', icon: Camera },
-	];
+	import { PanelLeft, PanelLeftClose, Settings } from '@lucide/svelte';
+	import { TOOLS, type ToolId } from '$lib/tools';
 
 	let {
 		activeTool,
@@ -42,10 +10,10 @@
 		onToggleSettings,
 		onToggleCollapse,
 	}: {
-		activeTool: string;
+		activeTool: ToolId;
 		collapsed: boolean;
 		showSettings: boolean;
-		onChangeTool: (toolId: string) => void;
+		onChangeTool: (toolId: ToolId) => void;
 		onToggleSettings: () => void;
 		onToggleCollapse: () => void;
 	} = $props();
@@ -57,7 +25,7 @@
 	class:w-14={collapsed}
 >
 	<div class="flex flex-col gap-px p-2">
-		{#each tools as tool (tool.id)}
+		{#each TOOLS as tool (tool.id)}
 			<button
 				type="button"
 				class="flex h-9 w-full items-center gap-2.5 rounded-md px-3 text-left text-sm whitespace-nowrap transition-colors hover:bg-surface-raised hover:text-text {tool.id ===

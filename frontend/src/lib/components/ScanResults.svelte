@@ -7,6 +7,7 @@
 	import Tooltip from './ui/Tooltip.svelte';
 	import Checkbox from './ui/Checkbox.svelte';
 	import ExifTagsCell from './ExifTagsCell.svelte';
+	import { TOOL, type ToolId } from '$lib/tools';
 
 	let {
 		scanState,
@@ -27,7 +28,7 @@
 		onDismissNotice?: () => void;
 		onSelectFile: (file: string | null, size: number) => void;
 		checkedFiles: SvelteSet<string>;
-		activeTool: string;
+		activeTool: ToolId;
 	} = $props();
 
 	let containerEl = $state<HTMLDivElement | null>(null);
@@ -38,7 +39,7 @@
 
 	type ColDef = { key: string; label: string; width: number; minWidth: number };
 
-	const TOOL_COLS: Record<string, ColDef[]> = {
+	const TOOL_COLS: Record<ToolId, ColDef[]> = {
 		duplicates: [
 			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
 			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
@@ -140,7 +141,7 @@
 		],
 	};
 
-	let colDefs = $derived(TOOL_COLS[activeTool] ?? TOOL_COLS.duplicates);
+	let colDefs = $derived(TOOL_COLS[activeTool]);
 	let colWidths = $state<number[]>([]);
 
 	$effect(() => {
@@ -257,16 +258,7 @@
 	function buildListItems(results: ScanResults | null): ListItem[] {
 		if (!results) return [];
 		const items: ListItem[] = [];
-		const showSeparators =
-			activeTool !== 'empty-folders' &&
-			activeTool !== 'big-files' &&
-			activeTool !== 'empty-files' &&
-			activeTool !== 'temporary' &&
-			activeTool !== 'invalid-symlinks' &&
-			activeTool !== 'broken-files' &&
-			activeTool !== 'bad-extensions' &&
-			activeTool !== 'exif-remover' &&
-			activeTool !== 'bad-names';
+		const showSeparators = TOOL[activeTool].groups;
 		for (let gi = 0; gi < results.groups.length; gi++) {
 			const group = results.groups[gi];
 			for (const file of group.files) {
@@ -463,37 +455,8 @@
 		return widths.map((w) => w + 'px').join(' ');
 	}
 
-	const SCAN_TEXTS: Record<string, { scanning: string; empty: string }> = {
-		duplicates: { scanning: 'Scanning for duplicates…', empty: 'No duplicates found.' },
-		'empty-files': { scanning: 'Scanning for empty files…', empty: 'No empty files found.' },
-		'empty-folders': { scanning: 'Scanning for empty folders…', empty: 'No empty folders found.' },
-		'big-files': { scanning: 'Scanning for big files…', empty: 'No big files found.' },
-		'similar-images': {
-			scanning: 'Scanning for similar images…',
-			empty: 'No similar images found.',
-		},
-		'similar-videos': {
-			scanning: 'Scanning for similar videos…',
-			empty: 'No similar videos found.',
-		},
-		'same-music': { scanning: 'Scanning for same music…', empty: 'No same music found.' },
-		'invalid-symlinks': {
-			scanning: 'Scanning for invalid symlinks…',
-			empty: 'No invalid symlinks found.',
-		},
-		'broken-files': { scanning: 'Scanning for broken files…', empty: 'No broken files found.' },
-		'bad-extensions': {
-			scanning: 'Scanning for bad extensions…',
-			empty: 'No bad extensions found.',
-		},
-		'exif-remover': { scanning: 'Scanning for EXIF data…', empty: 'No files with EXIF found.' },
-		'bad-names': { scanning: 'Scanning for bad names…', empty: 'No bad names found.' },
-		temporary: { scanning: 'Scanning for temporary files…', empty: 'No temporary files found.' },
-	};
-	let scanningText = $derived(
-		scanState === 'cancelling' ? 'Cancelling scan…' : (SCAN_TEXTS[activeTool]?.scanning ?? 'Scanning…'),
-	);
-	let emptyText = $derived(SCAN_TEXTS[activeTool]?.empty ?? 'Nothing found.');
+	let scanningText = $derived(scanState === 'cancelling' ? 'Cancelling scan…' : TOOL[activeTool].scanning);
+	let emptyText = $derived(TOOL[activeTool].empty);
 
 	function progressPercent(p: ScanProgress): number {
 		if (p.entries_to_check > 0) {
@@ -606,7 +569,7 @@
 			<div class="flex items-center gap-6 border-b border-border px-3 py-1.5 text-xs text-text-muted">
 				<span>Groups: <strong class="text-text">{scanResults.total_groups}</strong></span>
 				<span>Items: <strong class="text-text">{scanResults.total_items}</strong></span>
-				{#if activeTool !== 'empty-folders' && activeTool !== 'big-files' && activeTool !== 'empty-files' && activeTool !== 'temporary' && activeTool !== 'invalid-symlinks' && activeTool !== 'broken-files' && activeTool !== 'bad-extensions' && activeTool !== 'exif-remover' && activeTool !== 'bad-names'}
+				{#if TOOL[activeTool].groups}
 					<span>Wasted: <strong class="text-text">{formatBytes(scanResults.wasted_bytes)}</strong></span>
 				{/if}
 				<span>Duration: <strong class="text-text">{formatDuration(scanResults.scanning_time_ms)}</strong></span>

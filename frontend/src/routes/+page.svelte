@@ -17,6 +17,7 @@
 	import { loadUiState, saveUiState, type UiState } from '$lib/stores/uiState';
 	import { onDestroy } from 'svelte';
 	import { DEFAULT_TOOL_CONFIGS } from '$lib/defaults';
+	import { TOOL, type ToolId } from '$lib/tools';
 
 	// ---- State ----
 	// Plain cache of the saved state of every tool, the template never reads it
@@ -44,12 +45,12 @@
 	const checkedFiles = new SvelteSet<string>();
 	let selectedFileSize = $state(0);
 	// Transient feedback for delete/fix/link actions, shown over the results view.
-	let actionNotices = $state<Record<string, ActionNotice | null>>({});
+	let actionNotices = $state<Partial<Record<ToolId, ActionNotice | null>>>({});
 	let actionNotice = $derived(actionNotices[activeTool] ?? null);
 
-	let toolConfigs = $state<Record<string, ToolConfig>>(structuredClone(DEFAULT_TOOL_CONFIGS));
+	let toolConfigs = $state<Record<ToolId, ToolConfig>>(structuredClone(DEFAULT_TOOL_CONFIGS));
 
-	let toolSelections = $state<Record<string, { path: string | null; size: number }>>({});
+	let toolSelections = $state<Partial<Record<ToolId, { path: string | null; size: number }>>>({});
 	let modalOpen = $state(false);
 	let modalTarget: 'include' | 'exclude' = $state('include');
 
@@ -64,18 +65,6 @@
 	let dirsTimeout: ReturnType<typeof setTimeout>;
 	let checkedTimeout: ReturnType<typeof setTimeout>;
 	let pendingCheckedSave: (() => void) | null = null;
-
-	const SINGLE_FILE_TOOLS = new Set([
-		'empty-folders',
-		'big-files',
-		'empty-files',
-		'temporary',
-		'invalid-symlinks',
-		'broken-files',
-		'bad-extensions',
-		'exif-remover',
-		'bad-names',
-	]);
 
 	// ---- Effects ----
 	$effect(() => {
@@ -144,9 +133,9 @@
 		};
 	}
 
-	function removeFiles(toolId: string, paths: string[]) {
+	function removeFiles(toolId: ToolId, paths: string[]) {
 		const removed = new Set(paths);
-		const minSize = SINGLE_FILE_TOOLS.has(toolId) ? 1 : 2;
+		const minSize = TOOL[toolId].groups ? 2 : 1;
 		toolSelections[toolId] = { path: null, size: 0 };
 		if (toolId !== activeTool) {
 			const tool = backendState?.tools[toolId];
@@ -278,7 +267,7 @@
 		}
 	}
 
-	function restoreToolState(toolId: string) {
+	function restoreToolState(toolId: ToolId) {
 		if (!backendState) return;
 		const tool = backendState.tools[toolId];
 		if (!tool) {
@@ -307,7 +296,7 @@
 		}
 	}
 
-	function switchTool(toolId: string) {
+	function switchTool(toolId: ToolId) {
 		stopPolling();
 		flushCheckedSave();
 		updateBackendTool();
