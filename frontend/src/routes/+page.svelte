@@ -6,6 +6,7 @@
 		type AppState,
 		type ToolConfig,
 		type ScanProgress,
+		type ScanRequest,
 		type ActionNotice,
 	} from '$lib/api';
 	import DirectoryBrowserModal from '$lib/components/DirectoryBrowserModal.svelte';
@@ -183,58 +184,17 @@
 		return null;
 	}
 
-	function buildPayload(): Parameters<typeof api.startScan>[0] {
-		const cfg = toolConfigs[activeTool];
-		const base: Parameters<typeof api.startScan>[0] = {
+	function buildPayload(): ScanRequest {
+		const excluded = excludedDirs.map((s) => s.trim()).filter(Boolean);
+		return {
 			directories: includedDirs.map((s) => s.trim()).filter(Boolean),
-			exclude_directories:
-				excludedDirs.map((s) => s.trim()).filter(Boolean).length > 0
-					? excludedDirs.map((s) => s.trim()).filter(Boolean)
-					: undefined,
+			exclude_directories: excluded.length > 0 ? excluded : undefined,
 			excluded_items: excludedItems.trim() || undefined,
 			hide_hard_links: hideHardLinks,
 			min_file_size: 8192,
 			tool_id: activeTool,
+			...toolConfigs[activeTool],
 		};
-
-		switch (activeTool) {
-			case 'big-files':
-				return { ...base, number_of_files: cfg?.number_of_files, search_mode: cfg?.search_mode };
-			case 'similar-videos':
-				return {
-					...base,
-					tolerance: cfg?.tolerance,
-					vid_hash_duration: cfg?.vid_hash_duration,
-					crop_detect: cfg?.crop_detect,
-				};
-			case 'similar-images':
-				return {
-					...base,
-					hash_alg: cfg?.hash_alg,
-					hash_size: cfg?.hash_size,
-					resize_filter: cfg?.resize_filter,
-					similarity: cfg?.similarity,
-				};
-			case 'same-music':
-				return { ...base, music_check_type: cfg?.music_check_type };
-			case 'broken-files':
-				return { ...base, broken_file_types: cfg?.broken_file_types };
-			case 'bad-extensions':
-				return { ...base, include_files_without_extension: cfg?.include_files_without_extension };
-			case 'bad-names':
-				return {
-					...base,
-					bad_name_uppercase_extension: cfg?.bad_name_uppercase_extension,
-					bad_name_emoji: cfg?.bad_name_emoji,
-					bad_name_spaces: cfg?.bad_name_spaces,
-					bad_name_non_ascii: cfg?.bad_name_non_ascii,
-					bad_name_restricted_charset: cfg?.bad_name_restricted_charset,
-					bad_name_allowed_chars: cfg?.bad_name_allowed_chars,
-					bad_name_dedupe_non_alnum: cfg?.bad_name_dedupe_non_alnum,
-				};
-			default:
-				return base;
-		}
 	}
 
 	// ---- State loading ----
@@ -422,18 +382,7 @@
 		const files = Array.from(checkedFiles);
 		if (files.length === 0) return;
 		try {
-			const cfg = toolConfigs[toolId];
-			const res = await api.fixFiles({
-				tool_id: toolId,
-				files,
-				bad_name_uppercase_extension: cfg?.bad_name_uppercase_extension,
-				bad_name_emoji: cfg?.bad_name_emoji,
-				bad_name_spaces: cfg?.bad_name_spaces,
-				bad_name_non_ascii: cfg?.bad_name_non_ascii,
-				bad_name_restricted_charset: cfg?.bad_name_restricted_charset,
-				bad_name_allowed_chars: cfg?.bad_name_allowed_chars,
-				bad_name_dedupe_non_alnum: cfg?.bad_name_dedupe_non_alnum,
-			});
+			const res = await api.fixFiles({ tool_id: toolId, files, ...toolConfigs[toolId] });
 			removeFiles(toolId, res.fixed);
 			actionNotices[toolId] = buildActionNotice('fix', res.failed);
 		} catch (err) {
