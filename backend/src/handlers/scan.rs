@@ -33,15 +33,23 @@ pub async fn start_scan(
         },
     );
 
-    {
+    let replaced = {
         let mut persistent = state.persistent.lock().unwrap();
         let tool = persistent.tools.entry(tool_id).or_default();
         tool.status = "running".to_string();
-        tool.scan_id = Some(scan_id.clone());
+        let replaced = tool.scan_id.replace(scan_id.clone());
         tool.results = None;
         tool.error = None;
         tool.checked_files.clear();
         state.save();
+        replaced
+    };
+
+    // The results of a replaced scan would be thrown away, so stop it
+    if let Some(replaced) = replaced
+        && let Some(scan) = state.scans.lock().unwrap().get(&replaced)
+    {
+        scan.stop_flag.store(true, Ordering::Relaxed);
     }
 
     let worker_stop_flag = Arc::clone(&stop_flag);
@@ -282,6 +290,38 @@ mod tests {
         assert_eq!(tool.error, response.error);
         assert!(tool.results.is_none());
         assert!(state.scans.lock().unwrap().is_empty());
+        std::fs::remove_dir_all(directory).expect("remove test directory");
+    }
+
+    #[tokio::test]
+    async fn new_scan_stops_the_scan_it_replaces() {
+        let (state, directory) = test_state();
+        let old_id = Uuid::new_v4().to_string();
+        let old_stop_flag = Arc::new(AtomicBool::new(false));
+        state.scans.lock().unwrap().insert(
+            old_id.clone(),
+            RunningScan {
+                progress: Default::default(),
+                stop_flag: Arc::clone(&old_stop_flag),
+            },
+        );
+        state.persistent.lock().unwrap().tools.insert(
+            Tool::BigFiles,
+            crate::state::ToolState {
+                status: "running".to_string(),
+                scan_id: Some(old_id),
+                ..Default::default()
+            },
+        );
+
+        let request = serde_json::from_value(serde_json::json!({
+            "tool_id": "big-files",
+            "directories": [directory.join("missing")],
+        }))
+        .expect("valid scan request");
+        let _ = start_scan(State(Arc::clone(&state)), Json(request)).await;
+
+        assert!(old_stop_flag.load(Ordering::Relaxed));
         std::fs::remove_dir_all(directory).expect("remove test directory");
     }
 }
