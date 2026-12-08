@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n.svelte';
 	import { File, LoaderCircle } from 'lucide-svelte';
 	import ErrorIcon from './ErrorIcon.svelte';
 
@@ -25,7 +26,7 @@
 
 {#if previewType === 'video'}
 	{#if mediaError}
-		<ErrorIcon label="Failed to load video" />
+		<ErrorIcon label={t('Failed to load video')} />
 	{:else}
 		<div class="flex min-h-0 flex-1 items-center justify-center bg-bg p-4">
 			<!-- svelte-ignore a11y_media_has_caption -->
@@ -40,7 +41,7 @@
 	{/if}
 {:else if previewType === 'audio'}
 	{#if mediaError}
-		<ErrorIcon label="Failed to load audio" />
+		<ErrorIcon label={t('Failed to load audio')} />
 	{:else}
 		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 bg-bg p-6">
 			<div class="flex h-32 w-32 items-center justify-center rounded-lg border border-border">
@@ -53,7 +54,7 @@
 	{#if textLoading}
 		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6">
 			<LoaderCircle class="h-6 w-6 animate-spin text-text-muted" />
-			<p class="text-xs text-text-muted">Loading text...</p>
+			<p class="text-xs text-text-muted">{t('Loading text...')}</p>
 		</div>
 	{:else if textError}
 		<ErrorIcon label={textError} isDanger={true} />
@@ -63,5 +64,5 @@
 		</div>
 	{/if}
 {:else}
-	<ErrorIcon label="No preview available" />
+	<ErrorIcon label={t('No preview available')} />
 {/if}

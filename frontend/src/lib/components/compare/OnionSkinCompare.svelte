@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n.svelte';
 	import { formatBytes } from '$lib/utils';
 	import Tooltip from '../ui/Tooltip.svelte';
 
@@ -48,7 +49,7 @@
 		/>
 		<div class="absolute inset-x-0 bottom-4 flex justify-center px-4">
 			<div class="flex w-full max-w-sm items-center gap-2 rounded-lg bg-black/40 px-3 py-2">
-				<span class="text-xs {colorCodingEnabled ? 'text-blue-400' : 'text-text'}">Selected</span>
+				<span class="text-xs {colorCodingEnabled ? 'text-blue-400' : 'text-text'}">{t('Selected')}</span>
 				<input
 					type="range"
 					min="0"
@@ -57,7 +58,7 @@
 					bind:value={onionOpacity}
 					class="accent-primary h-1 flex-1 cursor-pointer"
 				/>
-				<span class="text-xs {colorCodingEnabled ? 'text-amber-400' : 'text-text'}">Comparing</span>
+				<span class="text-xs {colorCodingEnabled ? 'text-amber-400' : 'text-text'}">{t('Comparing')}</span>
 			</div>
 		</div>
 	</div>

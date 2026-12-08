@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n.svelte';
 	import { X, Maximize2, Minimize2, GripVertical } from 'lucide-svelte';
 	import { formatBytes, getPreviewType } from '$lib/utils';
 	import { getFileUrl, fetchFileText } from '$lib/api';
@@ -234,7 +235,7 @@
 			class="group absolute top-0 bottom-0 -left-2 z-20 flex w-4 cursor-col-resize items-center justify-center"
 			onmousedown={startResize}
 			role="separator"
-			aria-label="Resize preview panel"
+			aria-label={t('Resize preview panel')}
 			aria-orientation="vertical"
 		>
 			<div
@@ -246,9 +247,9 @@
 	{/if}
 
 	<div class="flex items-center justify-between border-b border-border px-4 py-3">
-		<span class="text-sm font-medium">Preview</span>
+		<span class="text-sm font-medium">{t('Preview')}</span>
 		<div class="flex items-center gap-1">
-			<Tooltip content={isMaximized ? 'Minimize' : 'Maximize'}>
+			<Tooltip content={isMaximized ? t('Minimize') : t('Maximize')}>
 				<button
 					onclick={toggleMaximize}
 					class="rounded p-1 text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
@@ -278,7 +279,7 @@
 						? 'bg-accent/15 text-text'
 						: 'text-text-muted hover:bg-surface-raised hover:text-text'}"
 				>
-					EXIF Tags
+					{t('EXIF Tags')}
 				</button>
 				<button
 					onclick={() => (detailView = 'preview')}
@@ -286,7 +287,7 @@
 						? 'bg-accent/15 text-text'
 						: 'text-text-muted hover:bg-surface-raised hover:text-text'}"
 				>
-					Preview
+					{t('Preview')}
 				</button>
 			</div>
 		{/if}
@@ -297,7 +298,7 @@
 			</div>
 		{:else if previewType === 'image'}
 			{#if mediaError}
-				<ErrorIcon label="Failed to load image" />
+				<ErrorIcon label={t('Failed to load image')} />
 			{:else}
 				{#if imageSiblings.length > 1}
 					<CompareToolbar
@@ -374,17 +375,17 @@
 
 		<div class="shrink-0 space-y-3 border-t border-border p-4">
 			<div>
-				<p class="mb-1 text-xs font-medium text-text-muted">Path</p>
+				<p class="mb-1 text-xs font-medium text-text-muted">{t('Path')}</p>
 				<p class="font-mono text-xs leading-relaxed break-all text-text">{selectedFile}</p>
 			</div>
 			<div class="flex gap-4">
 				<div class="flex-1">
-					<p class="mb-1 text-xs font-medium text-text-muted">Size</p>
+					<p class="mb-1 text-xs font-medium text-text-muted">{t('Size')}</p>
 					<p class="text-sm text-text">{formatBytes(selectedFileSize)}</p>
 				</div>
 				{#if selectedFileDims}
 					<div class="flex-1">
-						<p class="mb-1 text-xs font-medium text-text-muted">Dimensions</p>
+						<p class="mb-1 text-xs font-medium text-text-muted">{t('Dimensions')}</p>
 						<p class="text-sm text-text">{selectedFileDims}</p>
 					</div>
 				{/if}

@@ -20,6 +20,7 @@ Image swipe comparison mode:
 - **Fullscreen preview:** View images and videos in fullscreen mode.
 - **Keyboard navigation:** Navigate through files using arrow keys and mark duplicates with space.
 - **Docker deployment:** Easy deployment on headless servers via Docker.
+- **Localization:** English and Simplified Chinese, selectable from Global Settings.
 
 ## Docker
 

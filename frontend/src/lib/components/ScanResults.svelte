@@ -1,4 +1,12 @@
 <script lang="ts">
+	import {
+		locale,
+		t,
+		translateKnownError,
+		translateNotice,
+		translateStatus,
+		type TranslationKey,
+	} from '$lib/i18n.svelte';
 	import { Search, ArrowUp, ArrowDown, X, TriangleAlert, Info } from 'lucide-svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { ScanResults, ScannedFile, ScanProgress, ActionNotice } from '$lib/api';
@@ -140,7 +148,12 @@
 		],
 	};
 
-	let colDefs = $derived(TOOL_COLS[activeTool] ?? TOOL_COLS.duplicates);
+	let colDefs = $derived(
+		(TOOL_COLS[activeTool] ?? TOOL_COLS.duplicates).map((column) => ({
+			...column,
+			label: column.label ? t(column.label as TranslationKey) : '',
+		})),
+	);
 	let colWidths = $state<number[]>([]);
 
 	$effect(() => {
@@ -490,8 +503,12 @@
 		'bad-names': { scanning: 'Scanning for bad names…', empty: 'No bad names found.' },
 		temporary: { scanning: 'Scanning for temporary files…', empty: 'No temporary files found.' },
 	};
-	let scanningText = $derived(scanState === 'cancelling' ? 'Cancelling scan…' : (SCAN_TEXTS[activeTool]?.scanning ?? 'Scanning…'));
-	let emptyText = $derived(SCAN_TEXTS[activeTool]?.empty ?? 'Nothing found.');
+	let scanningText = $derived(
+		translateStatus(
+			scanState === 'cancelling' ? 'Cancelling scan…' : (SCAN_TEXTS[activeTool]?.scanning ?? 'Scanning…'),
+		),
+	);
+	let emptyText = $derived(translateStatus(SCAN_TEXTS[activeTool]?.empty ?? 'Nothing found.'));
 
 	function progressPercent(p: ScanProgress): number {
 		if (p.entries_to_check > 0) {
@@ -505,10 +522,10 @@
 
 	function progressDetail(p: ScanProgress): string {
 		if (p.entries_to_check > 0) {
-			return `${p.entries_checked.toLocaleString()} / ${p.entries_to_check.toLocaleString()}`;
+			return `${p.entries_checked.toLocaleString(locale.value)} / ${p.entries_to_check.toLocaleString(locale.value)}`;
 		}
 		if (p.entries_checked > 0) {
-			return `${p.entries_checked.toLocaleString()} found`;
+			return translateStatus(`${p.entries_checked.toLocaleString(locale.value)} found`);
 		}
 		return '';
 	}
@@ -519,24 +536,27 @@
 	class="flex min-h-0 flex-1 flex-col overflow-auto outline-none"
 	tabindex="0"
 	role="listbox"
-	aria-label="Scan results"
+	aria-label={t('Scan results')}
 	onkeydown={handleKeyDown}
 	onscroll={handleScroll}
 >
 	{#if scanState === 'idle' && !scanResults}
 		<div class="flex flex-1 flex-col items-center justify-center gap-3 text-text-muted">
 			<Search class="h-10 w-10 opacity-30" />
-			<p class="text-sm">Enter directories and click Search to begin</p>
+			<p class="text-sm">{t('Enter directories and click Search to begin')}</p>
 		</div>
 	{:else if scanState === 'running' || scanState === 'cancelling'}
 		<div class="flex flex-1 flex-col items-center justify-center gap-4 px-8">
 			{#if scanProgress}
 				<div class="w-full max-w-md space-y-3">
 					<div class="flex items-center justify-between text-sm">
-						<span class="text-text">{scanProgress.stage_label}</span>
+						<span class="text-text">{translateStatus(scanProgress.stage_label)}</span>
 						{#if scanProgress.max_stage_idx > 0}
 							<span class="text-xs text-text-muted">
-								Stage {scanProgress.current_stage_idx + 1} / {scanProgress.max_stage_idx + 1}
+								{t('Stage {current} / {total}', {
+									current: scanProgress.current_stage_idx + 1,
+									total: scanProgress.max_stage_idx + 1,
+								})}
 							</span>
 						{/if}
 					</div>
@@ -561,7 +581,7 @@
 			<div
 				class="w-full max-w-md rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-center text-sm text-danger"
 			>
-				{scanError}
+				{translateKnownError(scanError)}
 			</div>
 		</div>
 	{:else if scanResults}
@@ -578,14 +598,14 @@
 						<Info class="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
 					{/if}
 					<div class="min-w-0 flex-1">
-						<p class="font-medium">{actionNotice.message}</p>
+						<p class="font-medium">{translateNotice(actionNotice.message)}</p>
 						{#if actionNotice.details && actionNotice.details.length > 0}
 							<ul class="mt-1 space-y-0.5 text-text-muted">
 								{#each actionNotice.details.slice(0, 5) as detail (detail)}
 									<li class="truncate font-mono">{detail}</li>
 								{/each}
 								{#if actionNotice.details.length > 5}
-									<li>…and {actionNotice.details.length - 5} more</li>
+									<li>{t('…and {count} more', { count: actionNotice.details.length - 5 })}</li>
 								{/if}
 							</ul>
 						{/if}
@@ -594,7 +614,7 @@
 						type="button"
 						onclick={() => onDismissNotice?.()}
 						class="shrink-0 text-text-muted transition-colors hover:text-text"
-						aria-label="Dismiss"
+						aria-label={t('Dismiss')}
 					>
 						<X class="h-3.5 w-3.5" />
 					</button>
@@ -602,12 +622,12 @@
 			{/if}
 			<!-- Stats bar -->
 			<div class="flex items-center gap-6 border-b border-border px-3 py-1.5 text-xs text-text-muted">
-				<span>Groups: <strong class="text-text">{scanResults.total_groups}</strong></span>
-				<span>Items: <strong class="text-text">{scanResults.total_items}</strong></span>
+				<span>{t('Groups')}: <strong class="text-text">{scanResults.total_groups}</strong></span>
+				<span>{t('Items')}: <strong class="text-text">{scanResults.total_items}</strong></span>
 				{#if activeTool !== 'empty-folders' && activeTool !== 'big-files' && activeTool !== 'empty-files' && activeTool !== 'temporary' && activeTool !== 'invalid-symlinks' && activeTool !== 'broken-files' && activeTool !== 'bad-extensions' && activeTool !== 'exif-remover' && activeTool !== 'bad-names'}
-					<span>Wasted: <strong class="text-text">{formatBytes(scanResults.wasted_bytes)}</strong></span>
+					<span>{t('Wasted')}: <strong class="text-text">{formatBytes(scanResults.wasted_bytes)}</strong></span>
 				{/if}
-				<span>Duration: <strong class="text-text">{formatDuration(scanResults.scanning_time_ms)}</strong></span>
+				<span>{t('Duration')}: <strong class="text-text">{formatDuration(scanResults.scanning_time_ms)}</strong></span>
 			</div>
 
 			{#if scanResults.groups.length > 0}
@@ -641,7 +661,7 @@
 									class="group absolute top-0 right-0 bottom-0 z-10 flex w-3 cursor-col-resize items-center justify-center"
 									role="button"
 									tabindex="-1"
-									aria-label="Resize column"
+									aria-label={t('Resize column')}
 									onmousedown={(e) => {
 										e.stopPropagation();
 										startResize(e, ci);

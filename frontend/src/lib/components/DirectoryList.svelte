@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Plus, X, Eye, EyeOff, RotateCcw } from 'lucide-svelte';
 	import Tooltip from './ui/Tooltip.svelte';
+	import { t, type TranslationKey } from '$lib/i18n.svelte';
 
 	let {
 		label,
@@ -8,7 +9,7 @@
 		onAdd,
 		defaultDirs = [],
 	}: {
-		label: string;
+		label: TranslationKey;
 		dirs: string[];
 		onAdd: () => void;
 		defaultDirs?: string[];
@@ -36,22 +37,22 @@
 
 <div class="flex flex-1 flex-col">
 	<div class="flex items-center justify-between">
-		<span class="text-xs font-medium text-text-muted">{label}</span>
+		<span class="text-xs font-medium text-text-muted">{t(label)}</span>
 		<div class="flex items-center gap-1">
 			{#if defaultDirs.length > 0}
 				{#if hasChanges}
-					<Tooltip content="Reset to default directories">
+					<Tooltip content={t('Reset to default directories')}>
 						<button
 							type="button"
 							onclick={resetToDefaults}
 							class="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-text-muted transition-colors hover:text-accent"
 						>
 							<RotateCcw class="h-3.5 w-3.5" />
-							Reset
+							{t('Reset')}
 						</button>
 					</Tooltip>
 				{/if}
-				<Tooltip content={showDefaults ? 'Hide default directories' : 'Show default directories'}>
+				<Tooltip content={showDefaults ? t('Hide default directories') : t('Show default directories')}>
 					<button
 						type="button"
 						onclick={() => (showDefaults = !showDefaults)}
@@ -62,7 +63,7 @@
 						{:else}
 							<Eye class="h-3.5 w-3.5" />
 						{/if}
-						Defaults
+						{t('Defaults')}
 					</button>
 				</Tooltip>
 			{/if}
@@ -72,14 +73,14 @@
 				class="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-text-muted transition-colors hover:text-accent"
 			>
 				<Plus class="h-3.5 w-3.5" />
-				Add
+				{t('Add')}
 			</button>
 		</div>
 	</div>
 	<div class="flex max-h-40 flex-col gap-0.5 overflow-y-auto rounded-md border border-border bg-bg p-1 pr-0.5">
 		{#if visibleCount === 0}
 			<div class="flex items-center justify-center py-2 text-sm text-text-muted">
-				{dirs.length === 0 ? 'No directories added' : 'Default directories hidden'}
+				{dirs.length === 0 ? t('No directories added') : t('Default directories hidden')}
 			</div>
 		{:else}
 			{#each dirs as dir (dir)}
@@ -88,7 +89,7 @@
 						<Tooltip class="flex min-w-0 flex-1" content={dir}>
 							<span class="min-w-0 flex-1 truncate text-sm text-text">{dir}</span>
 						</Tooltip>
-						<Tooltip class="inline-flex shrink-0" content="Remove">
+						<Tooltip class="inline-flex shrink-0" content={t('Remove')}>
 							<button
 								type="button"
 								onclick={() => remove(dir)}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n.svelte';
 	import type { ExifTag } from '$lib/api';
 
 	let { tags }: { tags: ExifTag[] } = $props();
@@ -27,7 +28,7 @@
 </script>
 
 {#if tags.length === 0}
-	<p class="text-sm text-text-muted">No EXIF tags.</p>
+	<p class="text-sm text-text-muted">{t('No EXIF tags.')}</p>
 {:else}
 	<div class="space-y-4">
 		{#each groups as group (group.name)}

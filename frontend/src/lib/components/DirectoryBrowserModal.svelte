@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { X, Folder, ChevronRight, Loader, Eye, EyeOff } from 'lucide-svelte';
 	import Tooltip from './ui/Tooltip.svelte';
+	import { t, translateKnownError } from '$lib/i18n.svelte';
 
 	interface Props {
 		open: boolean;
@@ -115,7 +116,7 @@
 			tabindex="-1"
 		>
 			<div class="flex items-center justify-between border-b border-border px-5 py-4">
-				<h2 class="text-sm font-semibold">Select folder</h2>
+				<h2 class="text-sm font-semibold">{t('Select folder')}</h2>
 				<button
 					onclick={onClose}
 					class="rounded p-1 text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
@@ -146,7 +147,7 @@
 						<Loader class="h-5 w-5 animate-spin text-text-muted" />
 					</div>
 				{:else if error}
-					<p class="px-3 py-8 text-center text-sm text-red-500">{error}</p>
+					<p class="px-3 py-8 text-center text-sm text-red-500">{translateKnownError(error)}</p>
 				{:else}
 					{#if displayPath !== '/'}
 						<button
@@ -171,13 +172,13 @@
 						</button>
 					{/each}
 					{#if directories.length === 0}
-						<p class="px-3 py-8 text-center text-sm text-text-muted">No folders available.</p>
+						<p class="px-3 py-8 text-center text-sm text-text-muted">{t('No folders available.')}</p>
 					{/if}
 				{/if}
 			</div>
 
 			<div class="flex items-center justify-between gap-3 border-t border-border px-5 py-4">
-				<Tooltip content={showHidden ? 'Hide hidden folders' : 'Show hidden folders'}>
+				<Tooltip content={showHidden ? t('Hide hidden folders') : t('Show hidden folders')}>
 					<button
 						onclick={() => (showHidden = !showHidden)}
 						class="flex items-center gap-1.5 rounded border border-border px-3 py-2 text-xs font-medium transition-colors {showHidden
@@ -189,7 +190,7 @@
 						{:else}
 							<EyeOff class="h-3.5 w-3.5" />
 						{/if}
-						<span>Hidden</span>
+						<span>{t('Hidden')}</span>
 					</button>
 				</Tooltip>
 				<div class="flex items-center gap-3">
@@ -197,13 +198,13 @@
 						onclick={onClose}
 						class="rounded-md border border-border px-4 py-2 text-sm font-medium text-text transition-colors hover:bg-surface-raised"
 					>
-						Cancel
+						{t('Cancel')}
 					</button>
 					<button
 						onclick={selectFolder}
 						class="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover"
 					>
-						Select "{breadcrumbs.at(-1)?.name ?? ''}"
+						{t('Select')} “{breadcrumbs.at(-1)?.name ?? ''}”
 					</button>
 				</div>
 			</div>

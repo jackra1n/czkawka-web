@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n.svelte';
 	import { Columns2, MoveHorizontal, Layers, Image, Settings } from 'lucide-svelte';
 	import { getFileUrl } from '$lib/api';
 	import type { ScannedFile } from '$lib/api';
@@ -33,7 +34,7 @@
 <div class="shrink-0 space-y-2 border-b border-border px-4 py-2">
 	<div class="flex items-center justify-between">
 		<div class="flex items-center gap-1">
-			<Tooltip content="Single">
+			<Tooltip content={t('Single')}>
 				<button
 					onclick={() => setCompareMode('single')}
 					class="rounded p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text {compareMode ===
@@ -44,7 +45,7 @@
 					<Image class="h-3.5 w-3.5" />
 				</button>
 			</Tooltip>
-			<Tooltip content="Side by side">
+			<Tooltip content={t('Side by side')}>
 				<button
 					onclick={() => setCompareMode('side-by-side')}
 					class="rounded p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text {compareMode ===
@@ -55,7 +56,7 @@
 					<Columns2 class="h-3.5 w-3.5" />
 				</button>
 			</Tooltip>
-			<Tooltip content="Swipe">
+			<Tooltip content={t('Swipe')}>
 				<button
 					onclick={() => setCompareMode('swipe')}
 					class="rounded p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text {compareMode ===
@@ -66,7 +67,7 @@
 					<MoveHorizontal class="h-3.5 w-3.5" />
 				</button>
 			</Tooltip>
-			<Tooltip content="Onion skin">
+			<Tooltip content={t('Onion skin')}>
 				<button
 					onclick={() => setCompareMode('onion')}
 					class="rounded p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text {compareMode ===
@@ -79,7 +80,7 @@
 			</Tooltip>
 		</div>
 		<div class="relative">
-			<Tooltip content="Settings">
+			<Tooltip content={t('Settings')}>
 				<button
 					onclick={() => (settingsOpen = !settingsOpen)}
 					class="rounded p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text {settingsOpen
@@ -105,7 +106,7 @@
 							reverse={true}
 							class="w-full justify-between px-3 py-2 text-xs hover:bg-surface-raised"
 						>
-							Color code
+							{t('Color code')}
 						</Checkbox>
 					</div>
 				</div>
