@@ -1,5 +1,7 @@
+use std::future::IntoFuture;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::{
     Router,
@@ -87,10 +89,16 @@ async fn main() {
         .with_state(Arc::clone(&app_state));
 
     let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .unwrap();
+    let server = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal());
+    // Open requests like a streaming video preview only get a few seconds to finish
+    let drain_deadline = async {
+        shutdown_signal().await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    };
+    tokio::select! {
+        result = server.into_future() => result.unwrap(),
+        _ = drain_deadline => log::warn!("Open requests did not finish in time"),
+    }
 
     log::info!("Shutting down");
     if let Err(e) = app_state.save_now() {
