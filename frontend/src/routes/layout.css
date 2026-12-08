@@ -17,7 +17,9 @@
 html {
 	background-color: var(--color-bg);
 	color: var(--color-text);
-	font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+	font-family:
+		-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC',
+		'PingFang SC', Roboto, Helvetica, Arial, sans-serif;
 	font-size: 18px;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
@@ -25,4 +27,14 @@ html {
 
 body {
 	min-height: 100dvh;
+}
+
+@media (max-width: 640px) {
+	.tool-sidebar {
+		width: 3.5rem !important;
+	}
+
+	.tool-sidebar-label {
+		display: none;
+	}
 }

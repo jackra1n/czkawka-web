@@ -3,6 +3,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { ScanResults, ScannedFile } from '$lib/api';
 	import ConfirmModal from './ConfirmModal.svelte';
+	import { t, type TranslationKey } from '$lib/i18n.svelte';
 
 	let {
 		scanResults,
@@ -37,13 +38,19 @@
 			activeTool === 'similar-images' ||
 			activeTool === 'similar-videos',
 	);
-	const fixLabel = $derived(activeTool === 'exif-remover' ? 'Clean' : 'Rename');
+	const fixLabel = $derived(activeTool === 'exif-remover' ? t('Clean') : t('Rename'));
 	const FixIcon = $derived(activeTool === 'exif-remover' ? Sparkles : Pencil);
-	const fixConfirmTitle = $derived(activeTool === 'exif-remover' ? 'Clean EXIF Data' : 'Rename Files');
+	const fixConfirmTitle = $derived(activeTool === 'exif-remover' ? t('Clean EXIF Data') : t('Rename Files'));
 	const fixConfirmMessage = $derived(
 		activeTool === 'exif-remover'
-			? `Are you sure you want to remove EXIF data from ${checkedFiles.size} selected file${checkedFiles.size === 1 ? '' : 's'}?`
-			: `Are you sure you want to rename ${checkedFiles.size} selected file${checkedFiles.size === 1 ? '' : 's'}?`,
+			? t('Are you sure you want to remove EXIF data from {count} selected {files}?', {
+					count: checkedFiles.size,
+					files: `file${checkedFiles.size === 1 ? '' : 's'}`,
+				})
+			: t('Are you sure you want to rename {count} selected {files}?', {
+					count: checkedFiles.size,
+					files: `file${checkedFiles.size === 1 ? '' : 's'}`,
+				}),
 	);
 
 	function closeDropdown() {
@@ -245,7 +252,7 @@
 		closeDropdown();
 	}
 
-	type SelectOption = { type: 'item'; label: string; action: () => void } | { type: 'separator' };
+	type SelectOption = { type: 'item'; label: TranslationKey; action: () => void } | { type: 'separator' };
 
 	const selectOptions: SelectOption[] = [
 		{ type: 'item', label: 'Select all', action: selectAll },
@@ -263,7 +270,7 @@
 	];
 </script>
 
-<div class="flex items-center gap-2">
+<div class="flex flex-wrap items-center gap-2">
 	<div class="select-dropdown relative">
 		<button
 			type="button"
@@ -271,7 +278,7 @@
 			disabled={!hasResults}
 			class="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-raised px-3 py-1.5 text-sm font-medium text-text transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
 		>
-			Select
+			{t('Select')}
 			<ChevronDown class="h-4 w-4 text-text-muted" />
 		</button>
 		{#if selectOpen}
@@ -285,7 +292,7 @@
 							onclick={option.action}
 							class="w-full px-3 py-2 text-left text-sm text-text transition-colors hover:bg-surface-raised"
 						>
-							{option.label}
+							{t(option.label)}
 						</button>
 					{/if}
 				{/each}
@@ -313,7 +320,7 @@
 			class="inline-flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent/10 px-3 py-1.5 text-sm font-medium text-accent transition-colors hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
 		>
 			<Link2 class="h-4 w-4" />
-			Hardlink
+			{t('Hardlink')}
 		</button>
 		<button
 			type="button"
@@ -322,7 +329,7 @@
 			class="inline-flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent/10 px-3 py-1.5 text-sm font-medium text-accent transition-colors hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
 		>
 			<Link class="h-4 w-4" />
-			Softlink
+			{t('Softlink')}
 		</button>
 	{/if}
 
@@ -333,16 +340,19 @@
 		class="inline-flex items-center gap-1.5 rounded-md border border-danger/30 bg-danger/10 px-3 py-1.5 text-sm font-medium text-danger transition-colors hover:bg-danger/20 disabled:cursor-not-allowed disabled:opacity-50"
 	>
 		<Trash2 class="h-4 w-4" />
-		Delete
+		{t('Delete')}
 	</button>
 </div>
 
 <ConfirmModal
 	open={showDeleteConfirm}
-	title="Delete Files"
-	message={`Are you sure you want to delete ${checkedFiles.size} selected file${checkedFiles.size === 1 ? '' : 's'}? This action cannot be undone.`}
-	confirmText="Delete"
-	cancelText="Cancel"
+	title={t('Delete Files')}
+	message={t('Are you sure you want to delete {count} selected {files}? This action cannot be undone.', {
+		count: checkedFiles.size,
+		files: `file${checkedFiles.size === 1 ? '' : 's'}`,
+	})}
+	confirmText={t('Delete')}
+	cancelText={t('Cancel')}
 	onConfirm={() => {
 		showDeleteConfirm = false;
 		onDelete();
@@ -355,7 +365,7 @@
 	title={fixConfirmTitle}
 	message={fixConfirmMessage}
 	confirmText={fixLabel}
-	cancelText="Cancel"
+	cancelText={t('Cancel')}
 	onConfirm={() => {
 		showFixConfirm = false;
 		onFix();
@@ -365,12 +375,18 @@
 
 <ConfirmModal
 	open={showLinkConfirm !== null}
-	title={showLinkConfirm === 'hard' ? 'Create Hardlinks' : 'Create Softlinks'}
+	title={showLinkConfirm === 'hard' ? t('Create Hardlinks') : t('Create Softlinks')}
 	message={showLinkConfirm === 'hard'
-		? `Are you sure you want to replace the selected ${checkedFiles.size} checked file${checkedFiles.size === 1 ? '' : 's'} with hardlinks?`
-		: `Are you sure you want to replace the selected ${checkedFiles.size} checked file${checkedFiles.size === 1 ? '' : 's'} with softlinks (symlinks)?`}
-	confirmText={showLinkConfirm === 'hard' ? 'Hardlink' : 'Softlink'}
-	cancelText="Cancel"
+		? t('Are you sure you want to replace the selected {count} checked {files} with hardlinks?', {
+				count: checkedFiles.size,
+				files: `file${checkedFiles.size === 1 ? '' : 's'}`,
+			})
+		: t('Are you sure you want to replace the selected {count} checked {files} with softlinks (symlinks)?', {
+				count: checkedFiles.size,
+				files: `file${checkedFiles.size === 1 ? '' : 's'}`,
+			})}
+	confirmText={showLinkConfirm === 'hard' ? t('Hardlink') : t('Softlink')}
+	cancelText={t('Cancel')}
 	onConfirm={() => {
 		const type = showLinkConfirm;
 		showLinkConfirm = null;

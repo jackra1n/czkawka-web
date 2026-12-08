@@ -4,6 +4,7 @@
 	import NumberInput from './ui/NumberInput.svelte';
 	import Checkbox from './ui/Checkbox.svelte';
 	import Range from './ui/Range.svelte';
+	import { t, type TranslationKey } from '$lib/i18n.svelte';
 
 	let {
 		activeTool,
@@ -17,26 +18,26 @@
 	const HASH_SIZES = [8, 16, 32, 64];
 	const RESIZE_FILTERS = ['Lanczos3', 'Nearest', 'Triangle', 'Gaussian', 'CatmullRom'];
 
-	const SEARCH_MODE_OPTS = [
-		{ value: 'biggest', label: 'Biggest' },
-		{ value: 'smallest', label: 'Smallest' },
-	];
-	const HASH_ALG_OPTS = HASH_ALGS.map((a) => ({ value: a, label: a }));
+	const SEARCH_MODE_OPTS = $derived([
+		{ value: 'biggest', label: t('Biggest') },
+		{ value: 'smallest', label: t('Smallest') },
+	]);
+	const HASH_ALG_OPTS = $derived(HASH_ALGS.map((a) => ({ value: a, label: t(a as TranslationKey) })));
 	const HASH_SIZE_OPTS = HASH_SIZES.map((s) => ({ value: String(s), label: String(s) }));
-	const RESIZE_FILTER_OPTS = RESIZE_FILTERS.map((f) => ({ value: f, label: f }));
-	const MUSIC_OPTS = [
-		{ value: 'tags', label: 'Tags (metadata)' },
-		{ value: 'content', label: 'Content (audio fingerprint)' },
-	];
+	const RESIZE_FILTER_OPTS = $derived(RESIZE_FILTERS.map((f) => ({ value: f, label: t(f as TranslationKey) })));
+	const MUSIC_OPTS = $derived([
+		{ value: 'tags', label: t('Tags (metadata)') },
+		{ value: 'content', label: t('Content (audio fingerprint)') },
+	]);
 
-	const BROKEN_TYPES = [
+	const BROKEN_TYPES = $derived([
 		{ key: 'pdf', label: 'PDF' },
-		{ key: 'audio', label: 'Audio' },
-		{ key: 'image', label: 'Image' },
-		{ key: 'archive', label: 'Archive' },
-		{ key: 'video', label: 'Video' },
-	];
-	const BAD_NAME_OPTS: { key: keyof BadNamesConfig; label: string }[] = [
+		{ key: 'audio', label: t('Audio') },
+		{ key: 'image', label: t('Image') },
+		{ key: 'archive', label: t('Archive') },
+		{ key: 'video', label: t('Video') },
+	]);
+	const BAD_NAME_OPTS: { key: keyof BadNamesConfig; label: TranslationKey }[] = [
 		{ key: 'bad_name_uppercase_extension', label: 'Uppercase extension' },
 		{ key: 'bad_name_emoji', label: 'Emoji' },
 		{ key: 'bad_name_spaces', label: 'Spaces at ends' },
@@ -71,7 +72,7 @@
 	<div class="flex flex-col gap-4">
 		<div class="flex gap-4">
 			<div class="flex flex-1 flex-col gap-1.5">
-				<label for="search-mode" class="text-xs font-medium text-text-muted">Search Mode</label>
+				<label for="search-mode" class="text-xs font-medium text-text-muted">{t('Search Mode')}</label>
 				<Select
 					id="search-mode"
 					value={toolConfig.search_mode ?? 'biggest'}
@@ -80,7 +81,7 @@
 				/>
 			</div>
 			<div class="flex flex-1 flex-col gap-1.5">
-				<label for="number-of-files" class="text-xs font-medium text-text-muted">Number of Files</label>
+				<label for="number-of-files" class="text-xs font-medium text-text-muted">{t('Number of Files')}</label>
 				<NumberInput
 					id="number-of-files"
 					min={1}
@@ -95,15 +96,12 @@
 	<div class="flex flex-col gap-4">
 		<div class="flex flex-wrap gap-4">
 			<div class="flex min-w-30 flex-1 flex-col gap-1.5">
-				<Checkbox
-					checked={toolConfig.crop_detect ?? true}
-					onchange={(checked) => u({ crop_detect: checked })}
-				>
-					Detect cropped videos
+				<Checkbox checked={toolConfig.crop_detect ?? true} onchange={(checked) => u({ crop_detect: checked })}>
+					{t('Detect cropped videos')}
 				</Checkbox>
 			</div>
 			<div class="flex min-w-30 flex-1 flex-col gap-1.5">
-				<label for="vid-hash-duration" class="text-xs font-medium text-text-muted">Hash Duration (s)</label>
+				<label for="vid-hash-duration" class="text-xs font-medium text-text-muted">{t('Hash Duration (s)')}</label>
 				<NumberInput
 					id="vid-hash-duration"
 					min={2}
@@ -113,9 +111,9 @@
 				/>
 			</div>
 			<div class="flex min-w-60 flex-2 flex-col gap-1.5">
-				<label for="tolerance" class="text-xs font-medium text-text-muted">Tolerance</label>
+				<label for="tolerance" class="text-xs font-medium text-text-muted">{t('Tolerance')}</label>
 				<div class="flex items-center gap-3 py-2">
-					<span class="shrink-0 text-xs text-text-muted">Strict</span>
+					<span class="shrink-0 text-xs text-text-muted">{t('Strict')}</span>
 					<Range
 						id="tolerance"
 						min={0}
@@ -125,7 +123,7 @@
 						onchange={(v) => u({ tolerance: v })}
 					/>
 					<span class="shrink-0 text-xs font-medium text-text">{toolConfig.tolerance ?? 5}</span>
-					<span class="shrink-0 text-xs text-text-muted">Loose</span>
+					<span class="shrink-0 text-xs text-text-muted">{t('Loose')}</span>
 				</div>
 			</div>
 		</div>
@@ -134,7 +132,7 @@
 	<div class="flex flex-col gap-4">
 		<div class="flex flex-wrap gap-4">
 			<div class="flex min-w-30 flex-1 flex-col gap-1.5">
-				<label for="hash-alg" class="text-xs font-medium text-text-muted">Hash Algorithm</label>
+				<label for="hash-alg" class="text-xs font-medium text-text-muted">{t('Hash Algorithm')}</label>
 				<Select
 					id="hash-alg"
 					value={toolConfig.hash_alg ?? 'Gradient'}
@@ -143,7 +141,7 @@
 				/>
 			</div>
 			<div class="flex min-w-30 flex-1 flex-col gap-1.5">
-				<label for="hash-size" class="text-xs font-medium text-text-muted">Hash Size</label>
+				<label for="hash-size" class="text-xs font-medium text-text-muted">{t('Hash Size')}</label>
 				<Select
 					id="hash-size"
 					value={String(toolConfig.hash_size ?? 16)}
@@ -152,7 +150,7 @@
 				/>
 			</div>
 			<div class="flex min-w-30 flex-1 flex-col gap-1.5">
-				<label for="resize-filter" class="text-xs font-medium text-text-muted">Resize Algorithm</label>
+				<label for="resize-filter" class="text-xs font-medium text-text-muted">{t('Resize Algorithm')}</label>
 				<Select
 					id="resize-filter"
 					value={toolConfig.resize_filter ?? 'Lanczos3'}
@@ -161,9 +159,9 @@
 				/>
 			</div>
 			<div class="flex min-w-60 flex-2 flex-col gap-1.5">
-				<label for="similarity" class="text-xs font-medium text-text-muted">Similarity</label>
+				<label for="similarity" class="text-xs font-medium text-text-muted">{t('Similarity')}</label>
 				<div class="flex items-center gap-3 py-2">
-					<span class="shrink-0 text-xs text-text-muted">High</span>
+					<span class="shrink-0 text-xs text-text-muted">{t('High')}</span>
 					<Range
 						id="similarity"
 						min={0}
@@ -173,7 +171,7 @@
 						onchange={(v) => u({ similarity: v })}
 					/>
 					<span class="shrink-0 text-xs font-medium text-text">{toolConfig.similarity ?? 5}</span>
-					<span class="shrink-0 text-xs text-text-muted">Minimal</span>
+					<span class="shrink-0 text-xs text-text-muted">{t('Minimal')}</span>
 				</div>
 			</div>
 		</div>
@@ -181,7 +179,7 @@
 {:else if activeTool === 'same-music'}
 	<div class="flex flex-col gap-4">
 		<div class="flex flex-col gap-1.5">
-			<label for="music-check-type" class="text-xs font-medium text-text-muted">Comparison Method</label>
+			<label for="music-check-type" class="text-xs font-medium text-text-muted">{t('Comparison Method')}</label>
 			<Select
 				id="music-check-type"
 				value={toolConfig.music_check_type ?? 'tags'}
@@ -192,7 +190,7 @@
 	</div>
 {:else if activeTool === 'broken-files'}
 	<div class="flex flex-col gap-3">
-		<span class="text-xs font-medium text-text-muted">File types to check</span>
+		<span class="text-xs font-medium text-text-muted">{t('File types to check')}</span>
 		<div class="flex flex-wrap gap-4">
 			{#each BROKEN_TYPES as opt (opt.key)}
 				<Checkbox checked={isBroken(opt.key)} onchange={(checked) => toggleBroken(opt.key, checked)}>
@@ -207,25 +205,26 @@
 			checked={toolConfig.include_files_without_extension ?? false}
 			onchange={(checked) => u({ include_files_without_extension: checked })}
 		>
-			Include files without extension
+			{t('Include files without extension')}
 		</Checkbox>
 	</div>
 {:else if activeTool === 'bad-names'}
 	<div class="flex flex-col gap-3">
-		<span class="text-xs font-medium text-text-muted">Name issues to check</span>
+		<span class="text-xs font-medium text-text-muted">{t('Name issues to check')}</span>
 		<div class="flex flex-wrap gap-4">
 			{#each BAD_NAME_OPTS as opt (opt.key)}
 				<Checkbox
 					checked={(toolConfig[opt.key] as boolean) ?? badNameDefault(opt.key)}
 					onchange={(checked) => u({ [opt.key]: checked })}
 				>
-					{opt.label}
+					{t(opt.label)}
 				</Checkbox>
 			{/each}
 		</div>
 		{#if toolConfig.bad_name_restricted_charset}
 			<div class="flex flex-col gap-1.5">
-				<label for="bad-name-allowed-chars" class="text-xs font-medium text-text-muted">Allowed characters</label>
+				<label for="bad-name-allowed-chars" class="text-xs font-medium text-text-muted">{t('Allowed characters')}</label
+				>
 				<input
 					id="bad-name-allowed-chars"
 					type="text"
@@ -233,7 +232,7 @@
 					oninput={(e) => u({ bad_name_allowed_chars: e.currentTarget.value })}
 					class="w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text focus:border-accent focus:ring-1 focus:ring-accent focus:outline-none"
 				/>
-				<span class="text-xs text-text-muted">Characters allowed in filenames besides alphanumeric.</span>
+				<span class="text-xs text-text-muted">{t('Characters allowed in filenames besides alphanumeric.')}</span>
 			</div>
 		{/if}
 	</div>

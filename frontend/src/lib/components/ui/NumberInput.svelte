@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/i18n.svelte';
 	let {
 		id,
 		min = 0,
@@ -41,7 +42,7 @@
 		onclick={decrement}
 		disabled={disabled || atMin}
 		class="flex w-9 shrink-0 items-center justify-center rounded-l-md border border-r-0 border-border bg-surface text-sm text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
-		aria-label="Decrease"
+		aria-label={t('Decrease')}
 	>
 		&minus;
 	</button>
@@ -60,7 +61,7 @@
 		onclick={increment}
 		disabled={disabled || atMax}
 		class="flex w-9 shrink-0 items-center justify-center rounded-r-md border border-l-0 border-border bg-surface text-sm text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
-		aria-label="Increase"
+		aria-label={t('Increase')}
 	>
 		+
 	</button>

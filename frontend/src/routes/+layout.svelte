@@ -1,12 +1,20 @@
 <script lang="ts">
 	import './layout.css';
 	import { api } from '$lib/api';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Tooltip from '$lib/components/ui/Tooltip.svelte';
+	import { initLocale, t } from '$lib/i18n.svelte';
 
 	let { children } = $props();
 
 	let healthy = $state(true);
+	let localeReady = $state(false);
+
+	onMount(async () => {
+		initLocale();
+		await tick();
+		localeReady = true;
+	});
 
 	onMount(() => {
 		const check = () => {
@@ -25,7 +33,7 @@
 	<title>czkawka-web</title>
 </svelte:head>
 
-<div class="flex h-dvh flex-col">
+<div class="flex h-dvh flex-col" class:invisible={!localeReady}>
 	<header class="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
 		<div class="flex items-center gap-2.5">
 			<div class="h-2.5 w-2.5 rounded-full bg-accent"></div>
@@ -52,9 +60,9 @@
 					/>
 					<path d="M9 18c-4.51 2-5-2-7-2" />
 				</svg>
-				<span>Source Code</span>
+				<span>{t('Source Code')}</span>
 			</a>
-			<Tooltip position="bottom" content={healthy ? 'Backend connected' : 'Backend disconnected'}>
+			<Tooltip position="bottom" content={healthy ? t('Backend connected') : t('Backend disconnected')}>
 				<div
 					class="h-2 w-2 rounded-full transition-colors duration-300"
 					class:bg-success={healthy}
