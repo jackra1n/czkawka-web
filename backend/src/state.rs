@@ -1,10 +1,12 @@
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
+use serde::de::{IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::models::{ScanResults, Tool};
@@ -72,18 +74,36 @@ impl ToolState {
     }
 }
 
-// Skip tools this version doesn't know instead of rejecting the whole state file
+// Unknown tools are skipped unparsed so their state can't reject the whole state file
 fn known_tools<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<HashMap<Tool, ToolState>, D::Error> {
-    let tools = HashMap::<String, ToolState>::deserialize(deserializer)?;
-    Ok(tools
-        .into_iter()
-        .filter_map(|(id, tool)| {
-            let id = serde_json::from_value(serde_json::Value::String(id)).ok()?;
-            Some((id, tool))
-        })
-        .collect())
+    struct KnownTools;
+
+    impl<'de> Visitor<'de> for KnownTools {
+        type Value = HashMap<Tool, ToolState>;
+
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("a map of tool states")
+        }
+
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+            let mut tools = HashMap::new();
+            while let Some(id) = map.next_key::<String>()? {
+                match serde_json::from_value(serde_json::Value::String(id)) {
+                    Ok(tool) => {
+                        tools.insert(tool, map.next_value()?);
+                    }
+                    Err(_) => {
+                        map.next_value::<IgnoredAny>()?;
+                    }
+                }
+            }
+            Ok(tools)
+        }
+    }
+
+    deserializer.deserialize_map(KnownTools)
 }
 
 fn default_idle() -> String {
@@ -180,7 +200,7 @@ mod tests {
     #[test]
     fn skips_unknown_tools() {
         let state: AppPersistentState = serde_json::from_str(
-            r#"{"tools": {"duplicates": {"status": "completed"}, "retired-tool": {}}}"#,
+            r#"{"tools": {"duplicates": {"status": "completed"}, "retired-tool": {}, "future-tool": {"results": [1, 2]}}}"#,
         )
         .unwrap();
 
