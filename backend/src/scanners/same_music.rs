@@ -25,13 +25,8 @@ pub fn run(
         .transpose()?
         .unwrap_or(CheckingMethod::AudioTags);
 
-    // The constructor requires nonempty tag criteria even in fingerprint mode.
-    let music_similarity = MusicSimilarity::TRACK_TITLE
-        | MusicSimilarity::TRACK_ARTIST
-        | MusicSimilarity::YEAR
-        | MusicSimilarity::LENGTH
-        | MusicSimilarity::GENRE
-        | MusicSimilarity::BITRATE;
+    // Tag mode skips files with an empty value in any compared tag, so only compare tags most files have
+    let music_similarity = MusicSimilarity::TRACK_TITLE | MusicSimilarity::TRACK_ARTIST;
 
     let params = SameMusicParameters::new(music_similarity, true, check_type, 5.0, 5.0, true);
 
