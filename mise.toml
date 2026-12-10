@@ -1,6 +1,6 @@
 [tools]
 bun = "latest"
-rust = "latest"
+rust = { version = "latest", components = "rustfmt,clippy" }
 
 [tasks.frontend]
 description = "Start the frontend development server"
