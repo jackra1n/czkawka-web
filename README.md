@@ -62,6 +62,10 @@ Then start it:
 docker compose up -d
 ```
 
+### Security
+
+czkawka-web has no authentication. Anyone who can reach the port can browse, read and delete everything the container can access. Keep it on a trusted network, or put it behind a reverse proxy that handles authentication.
+
 ## Tech Stack
 
 This project is built with an emphasis on zero bloat and high performance.

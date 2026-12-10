@@ -6,6 +6,7 @@
 		type AppState,
 		type ToolConfig,
 		type ScanProgress,
+		type ScanRequest,
 		type ActionNotice,
 	} from '$lib/api';
 	import DirectoryBrowserModal from '$lib/components/DirectoryBrowserModal.svelte';
@@ -17,9 +18,11 @@
 	import { loadUiState, saveUiState, type UiState } from '$lib/stores/uiState';
 	import { onDestroy } from 'svelte';
 	import { DEFAULT_TOOL_CONFIGS } from '$lib/defaults';
+	import { TOOL, type ToolId } from '$lib/tools';
 
 	// ---- State ----
-	let backendState = $state<AppState | null>(null);
+	// Plain cache of the saved state of every tool, the template never reads it
+	let backendState: AppState | null = null;
 	let stateLoaded = $state(false);
 
 	let includedDirs = $state<string[]>([]);
@@ -37,17 +40,18 @@
 
 	let scanState = $state<'idle' | 'running' | 'cancelling' | 'completed' | 'error'>('idle');
 	let scanError = $state('');
-	let scanResults = $state<ScanResultsType | null>(null);
+	let scanResults = $state.raw<ScanResultsType | null>(null);
 	let scanProgress = $state<ScanProgress | null>(null);
 	let scanId = $state('');
-	let checkedFiles = $state<SvelteSet<string>>(new SvelteSet());
+	const checkedFiles = new SvelteSet<string>();
 	let selectedFileSize = $state(0);
 	// Transient feedback for delete/fix/link actions, shown over the results view.
-	let actionNotice = $state<ActionNotice | null>(null);
+	let actionNotices = $state<Partial<Record<ToolId, ActionNotice | null>>>({});
+	let actionNotice = $derived(actionNotices[activeTool] ?? null);
 
-	let toolConfigs = $state<Record<string, ToolConfig>>(structuredClone(DEFAULT_TOOL_CONFIGS));
+	let toolConfigs = $state<Record<ToolId, ToolConfig>>(structuredClone(DEFAULT_TOOL_CONFIGS));
 
-	let toolSelections = $state<Record<string, { path: string | null; size: number }>>({});
+	let toolSelections = $state<Partial<Record<ToolId, { path: string | null; size: number }>>>({});
 	let modalOpen = $state(false);
 	let modalTarget: 'include' | 'exclude' = $state('include');
 
@@ -57,21 +61,11 @@
 			: null,
 	);
 
-	let intervalId: ReturnType<typeof setInterval>;
+	let pollTimer: ReturnType<typeof setTimeout>;
+	let pollGeneration = 0;
 	let dirsTimeout: ReturnType<typeof setTimeout>;
 	let checkedTimeout: ReturnType<typeof setTimeout>;
-
-	const SINGLE_FILE_TOOLS = new Set([
-		'empty-folders',
-		'big-files',
-		'empty-files',
-		'temporary',
-		'invalid-symlinks',
-		'broken-files',
-		'bad-extensions',
-		'exif-remover',
-		'bad-names',
-	]);
+	let pendingCheckedSave: (() => void) | null = null;
 
 	// ---- Effects ----
 	$effect(() => {
@@ -95,40 +89,71 @@
 		if (!stateLoaded) return;
 		const toolId = activeTool;
 		const files = Array.from(checkedFiles);
+		pendingCheckedSave = () => api.updateToolState(toolId, files).catch(console.error);
 		clearTimeout(checkedTimeout);
-		checkedTimeout = setTimeout(() => {
-			api.updateToolState(toolId, files).catch(console.error);
-		}, 500);
-		return () => clearTimeout(checkedTimeout);
+		checkedTimeout = setTimeout(flushCheckedSave, 500);
 	});
 
+	function flushCheckedSave() {
+		clearTimeout(checkedTimeout);
+		pendingCheckedSave?.();
+		pendingCheckedSave = null;
+	}
+
 	onDestroy(() => {
-		clearInterval(intervalId);
+		stopPolling();
 		clearTimeout(dirsTimeout);
 		clearTimeout(checkedTimeout);
 	});
 
 	// ---- Helpers ----
-	function groupSizeFor(path: string): number {
+	function fileSizeFor(path: string): number {
 		if (!scanResults) return 0;
 		for (const group of scanResults.groups) {
 			for (const file of group.files) {
-				if (file.path === path) return group.size;
+				if (file.path === path) return file.size ?? group.size;
 			}
 		}
 		return 0;
 	}
 
-	function removeFromResults(paths: string[]) {
-		if (!scanResults) return;
-		for (const group of scanResults.groups) {
-			group.files = group.files.filter((f) => !paths.includes(f.path));
+	function resultPaths(results: ScanResultsType | null | undefined): Set<string> {
+		return new Set(results?.groups.flatMap((g) => g.files.map((f) => f.path)));
+	}
+
+	function pruneResults(results: ScanResultsType, removed: Set<string>, minSize: number): ScanResultsType {
+		const groups = results.groups
+			.map((g) => ({ ...g, files: g.files.filter((f) => !removed.has(f.path)) }))
+			.filter((g) => g.files.length >= minSize);
+		return {
+			...results,
+			groups,
+			total_groups: groups.length,
+			total_items: groups.reduce((sum, g) => sum + g.files.length, 0),
+			wasted_bytes: groups.reduce((sum, g) => sum + g.size * (g.files.length - 1), 0),
+		};
+	}
+
+	function removeFiles(toolId: ToolId, paths: string[]) {
+		const removed = new Set(paths);
+		const minSize = TOOL[toolId].groups ? 2 : 1;
+		toolSelections[toolId] = { path: null, size: 0 };
+		if (toolId !== activeTool) {
+			const tool = backendState?.tools[toolId];
+			if (!tool) return;
+			if (tool.results) tool.results = pruneResults(tool.results, removed, minSize);
+			const remaining = resultPaths(tool.results);
+			tool.checked_files = tool.checked_files?.filter((p) => remaining.has(p));
+			return;
 		}
-		const minSize = SINGLE_FILE_TOOLS.has(activeTool) ? 1 : 2;
-		scanResults.groups = scanResults.groups.filter((g) => g.files.length >= minSize);
-		scanResults.total_groups = scanResults.groups.length;
-		scanResults.total_items = scanResults.groups.reduce((sum, g) => sum + g.files.length, 0);
-		scanResults.wasted_bytes = scanResults.groups.reduce((sum, g) => sum + g.size * (g.files.length - 1), 0);
+		if (scanResults) scanResults = pruneResults(scanResults, removed, minSize);
+		const remaining = resultPaths(scanResults);
+		for (const path of [...checkedFiles]) {
+			if (!remaining.has(path)) checkedFiles.delete(path);
+		}
+		selectedFile = null;
+		selectedFileSize = 0;
+		updateBackendTool();
 	}
 
 	function buildActionNotice(
@@ -159,67 +184,25 @@
 		return null;
 	}
 
-	function buildPayload(): Parameters<typeof api.startScan>[0] {
-		const cfg = toolConfigs[activeTool];
-		const base: Parameters<typeof api.startScan>[0] = {
+	function buildPayload(): ScanRequest {
+		const excluded = excludedDirs.map((s) => s.trim()).filter(Boolean);
+		return {
 			directories: includedDirs.map((s) => s.trim()).filter(Boolean),
-			exclude_directories:
-				excludedDirs.map((s) => s.trim()).filter(Boolean).length > 0
-					? excludedDirs.map((s) => s.trim()).filter(Boolean)
-					: undefined,
+			exclude_directories: excluded.length > 0 ? excluded : undefined,
 			excluded_items: excludedItems.trim() || undefined,
 			hide_hard_links: hideHardLinks,
 			min_file_size: 8192,
 			tool_id: activeTool,
+			...toolConfigs[activeTool],
 		};
-
-		switch (activeTool) {
-			case 'big-files':
-				return { ...base, number_of_files: cfg?.number_of_files, search_mode: cfg?.search_mode };
-			case 'similar-videos':
-				return {
-					...base,
-					tolerance: cfg?.tolerance,
-					vid_hash_duration: cfg?.vid_hash_duration,
-					crop_detect: cfg?.crop_detect,
-				};
-			case 'similar-images':
-				return {
-					...base,
-					hash_alg: cfg?.hash_alg,
-					hash_size: cfg?.hash_size,
-					resize_filter: cfg?.resize_filter,
-					similarity: cfg?.similarity,
-				};
-			case 'same-music':
-				return { ...base, music_check_type: cfg?.music_check_type };
-			case 'broken-files':
-				return { ...base, broken_file_types: cfg?.broken_file_types };
-			case 'bad-extensions':
-				return { ...base, include_files_without_extension: cfg?.include_files_without_extension };
-			case 'bad-names':
-				return {
-					...base,
-					bad_name_uppercase_extension: cfg?.bad_name_uppercase_extension,
-					bad_name_emoji: cfg?.bad_name_emoji,
-					bad_name_spaces: cfg?.bad_name_spaces,
-					bad_name_non_ascii: cfg?.bad_name_non_ascii,
-					bad_name_restricted_charset: cfg?.bad_name_restricted_charset,
-					bad_name_allowed_chars: cfg?.bad_name_allowed_chars,
-					bad_name_dedupe_non_alnum: cfg?.bad_name_dedupe_non_alnum,
-				};
-			default:
-				return base;
-		}
 	}
 
 	// ---- State loading ----
 	async function loadState() {
 		try {
 			const state = await api.getState();
-			backendState = state;
-			includedDirs = state.directories.included;
-			excludedDirs = state.directories.excluded;
+			includedDirs = [...new Set(state.directories.included.map(normalizeDir))];
+			excludedDirs = [...new Set(state.directories.excluded.map(normalizeDir))];
 			excludedItems = state.directories.excluded_items;
 
 			try {
@@ -234,15 +217,17 @@
 				console.error('Failed to load defaults:', e);
 			}
 
+			backendState = state;
 			restoreToolState(activeTool);
+			stateLoaded = true;
 		} catch (err) {
 			console.error('Failed to load state:', err);
-		} finally {
-			stateLoaded = true;
+			scanState = 'error';
+			scanError = `Failed to load saved state, reload to try again: ${err instanceof Error ? err.message : err}`;
 		}
 	}
 
-	function restoreToolState(toolId: string) {
+	function restoreToolState(toolId: ToolId) {
 		if (!backendState) return;
 		const tool = backendState.tools[toolId];
 		if (!tool) {
@@ -251,7 +236,7 @@
 			scanProgress = null;
 			scanError = '';
 			scanId = '';
-			checkedFiles = new SvelteSet();
+			checkedFiles.clear();
 			selectedFileSize = 0;
 			return;
 		}
@@ -260,17 +245,22 @@
 		scanProgress = null;
 		scanError = tool.error ?? '';
 		scanId = tool.scan_id ?? '';
-		checkedFiles = new SvelteSet(tool.checked_files ?? []);
-		selectedFileSize = selectedFile && scanResults ? groupSizeFor(selectedFile) : 0;
-		if (scanState === 'running' && scanId) {
-			poll();
-			intervalId = setInterval(poll, 1000);
+		const paths = resultPaths(scanResults);
+		checkedFiles.clear();
+		for (const path of tool.checked_files ?? []) {
+			if (paths.has(path)) checkedFiles.add(path);
+		}
+		selectedFileSize = selectedFile && scanResults ? fileSizeFor(selectedFile) : 0;
+		if ((scanState === 'running' || scanState === 'cancelling') && scanId) {
+			startPolling();
 		}
 	}
 
-	function switchTool(toolId: string) {
+	function switchTool(toolId: ToolId) {
+		stopPolling();
+		flushCheckedSave();
+		updateBackendTool();
 		toolSelections[activeTool] = { path: selectedFile, size: selectedFileSize };
-		actionNotice = null;
 		activeTool = toolId;
 		const saved = toolSelections[toolId];
 		selectedFile = saved?.path ?? null;
@@ -284,11 +274,16 @@
 		modalOpen = true;
 	}
 
+	function normalizeDir(path: string): string {
+		return path.replace(/\/+$/, '') || '/';
+	}
+
 	function handleModalSelect(path: string) {
+		const dir = normalizeDir(path);
 		if (modalTarget === 'include') {
-			includedDirs = [...includedDirs, path];
-		} else {
-			excludedDirs = [...excludedDirs, path];
+			if (!includedDirs.includes(dir)) includedDirs = [...includedDirs, dir];
+		} else if (!excludedDirs.includes(dir)) {
+			excludedDirs = [...excludedDirs, dir];
 		}
 	}
 
@@ -321,65 +316,61 @@
 	}
 
 	// ---- Polling ----
-	async function poll() {
+	function stopPolling() {
+		pollGeneration++;
+		clearTimeout(pollTimer);
+	}
+
+	function startPolling() {
+		stopPolling();
+		poll(pollGeneration);
+	}
+
+	async function poll(generation: number) {
 		if (!scanId) return;
 		try {
 			const res = await api.getScanStatus(scanId);
+			if (generation !== pollGeneration) return;
 			scanError = '';
+			if (res.status === 'running') {
+				scanProgress = res.progress ?? null;
+				pollTimer = setTimeout(() => poll(generation), 1000);
+				return;
+			}
+			scanProgress = null;
 			if (res.status === 'completed') {
 				scanState = 'completed';
-				scanProgress = null;
 				scanResults = res.results ?? null;
-				updateBackendTool();
-				clearInterval(intervalId);
-			} else if (res.status === 'error') {
-				scanState = 'error';
-				scanProgress = null;
-				scanError = res.error ?? 'Unknown error';
-				updateBackendTool();
-				clearInterval(intervalId);
 			} else if (res.status === 'cancelled') {
 				scanState = 'idle';
-				scanProgress = null;
 				scanResults = null;
 				scanId = '';
-				updateBackendTool();
-				clearInterval(intervalId);
-			} else if (res.status === 'not_found') {
+			} else {
 				scanState = 'error';
-				scanProgress = null;
-				scanError = 'Scan not found';
-				updateBackendTool();
-				clearInterval(intervalId);
-			} else if (res.status === 'running') {
-				scanProgress = res.progress ?? null;
+				scanError = res.status === 'not_found' ? 'Scan not found' : (res.error ?? 'Unknown error');
 			}
+			updateBackendTool();
 		} catch (err) {
+			if (generation !== pollGeneration) return;
 			scanState = 'error';
 			scanProgress = null;
 			scanError = err instanceof Error ? err.message : 'Failed to fetch status';
 			updateBackendTool();
-			clearInterval(intervalId);
 		}
 	}
 
 	// ---- Actions ----
 	async function handleDelete() {
+		const toolId = activeTool;
 		const files = Array.from(checkedFiles);
 		if (files.length === 0) return;
 		try {
-			const res = await api.deleteFiles(activeTool, files);
+			const res = await api.deleteFiles(toolId, files);
 			// Files already gone from disk are cleared from the list just like deleted ones.
-			const cleared = [...res.deleted, ...res.missing];
-			for (const path of cleared) checkedFiles.delete(path);
-			selectedFile = null;
-			selectedFileSize = 0;
-			toolSelections[activeTool] = { path: null, size: 0 };
-			removeFromResults(cleared);
-			updateBackendTool();
-			actionNotice = buildActionNotice('delete', res.failed, res.missing);
+			removeFiles(toolId, [...res.deleted, ...res.missing]);
+			actionNotices[toolId] = buildActionNotice('delete', res.failed, res.missing);
 		} catch (err) {
-			actionNotice = {
+			actionNotices[toolId] = {
 				kind: 'error',
 				message: err instanceof Error ? err.message : 'Failed to delete files',
 			};
@@ -387,30 +378,15 @@
 	}
 
 	async function handleFix() {
+		const toolId = activeTool;
 		const files = Array.from(checkedFiles);
 		if (files.length === 0) return;
 		try {
-			const cfg = toolConfigs[activeTool];
-			const res = await api.fixFiles({
-				tool_id: activeTool,
-				files,
-				bad_name_uppercase_extension: cfg?.bad_name_uppercase_extension,
-				bad_name_emoji: cfg?.bad_name_emoji,
-				bad_name_spaces: cfg?.bad_name_spaces,
-				bad_name_non_ascii: cfg?.bad_name_non_ascii,
-				bad_name_restricted_charset: cfg?.bad_name_restricted_charset,
-				bad_name_allowed_chars: cfg?.bad_name_allowed_chars,
-				bad_name_dedupe_non_alnum: cfg?.bad_name_dedupe_non_alnum,
-			});
-			for (const path of res.fixed) checkedFiles.delete(path);
-			selectedFile = null;
-			selectedFileSize = 0;
-			toolSelections[activeTool] = { path: null, size: 0 };
-			removeFromResults(res.fixed);
-			updateBackendTool();
-			actionNotice = buildActionNotice('fix', res.failed);
+			const res = await api.fixFiles({ tool_id: toolId, files, ...toolConfigs[toolId] });
+			removeFiles(toolId, res.fixed);
+			actionNotices[toolId] = buildActionNotice('fix', res.failed);
 		} catch (err) {
-			actionNotice = {
+			actionNotices[toolId] = {
 				kind: 'error',
 				message: err instanceof Error ? err.message : 'Failed to fix files',
 			};
@@ -418,25 +394,19 @@
 	}
 
 	async function handleLink(type: 'hard' | 'soft') {
+		const toolId = activeTool;
 		const files = Array.from(checkedFiles);
 		if (files.length === 0) return;
 		try {
 			const res = await api.linkFiles({
-				tool_id: activeTool,
+				tool_id: toolId,
 				link_type: type,
 				files,
 			});
-			for (const path of files) {
-				checkedFiles.delete(path);
-			}
-			selectedFile = null;
-			selectedFileSize = 0;
-			toolSelections[activeTool] = { path: null, size: 0 };
-			removeFromResults(res.linked);
-			updateBackendTool();
-			actionNotice = buildActionNotice('link', res.failed);
+			removeFiles(toolId, res.linked);
+			actionNotices[toolId] = buildActionNotice('link', res.failed);
 		} catch (err) {
-			actionNotice = {
+			actionNotices[toolId] = {
 				kind: 'error',
 				message: err instanceof Error ? err.message : 'Failed to link files',
 			};
@@ -449,38 +419,50 @@
 			scanError = 'Please enter at least one directory.';
 			return;
 		}
+		stopPolling();
 		scanState = 'running';
+		scanId = '';
 		scanError = '';
-		actionNotice = null;
+		actionNotices[activeTool] = null;
 		scanResults = null;
 		scanProgress = null;
 		selectedFile = null;
 		selectedFileSize = 0;
+		const toolId = activeTool;
 		try {
 			const res = await api.startScan(payload);
+			if (toolId !== activeTool) {
+				if (backendState) backendState.tools[toolId] = { status: 'running', scan_id: res.id };
+				return;
+			}
 			scanId = res.id;
 			updateBackendTool();
-			poll();
-			intervalId = setInterval(poll, 1000);
+			startPolling();
 		} catch (err) {
+			const error = err instanceof Error ? err.message : 'Failed to start scan';
+			if (toolId !== activeTool) {
+				if (backendState) backendState.tools[toolId] = { status: 'error', error };
+				return;
+			}
 			scanState = 'error';
-			scanError = err instanceof Error ? err.message : 'Failed to start scan';
+			scanError = error;
 			updateBackendTool();
 		}
 	}
 
 	async function cancelScan() {
 		if (!scanId) return;
+		const toolId = activeTool;
+		scanState = 'cancelling';
+		updateBackendTool();
 		try {
-			scanState = 'cancelling';
-			updateBackendTool();
 			await api.cancelScan(scanId);
 		} catch (err) {
 			console.error('Failed to cancel scan:', err);
-			scanState = 'error';
-			scanError = err instanceof Error ? err.message : 'Failed to cancel scan';
+			if (toolId !== activeTool) return;
+			scanState = 'running';
 			updateBackendTool();
-			clearInterval(intervalId);
+			startPolling();
 		}
 	}
 
@@ -494,52 +476,60 @@
 </script>
 
 <div class="flex h-full w-full">
-	<ToolSidebar {activeTool} collapsed={sidebarCollapsed} {showSettings} onChangeTool={switchTool} onToggleSettings={toggleSettings} onToggleCollapse={toggleSidebar} />
+	<ToolSidebar
+		{activeTool}
+		collapsed={sidebarCollapsed}
+		{showSettings}
+		onChangeTool={switchTool}
+		onToggleSettings={toggleSettings}
+		onToggleCollapse={toggleSidebar}
+	/>
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-bg">
 		{#if showSettings}
 			<Settings bind:excludedItems bind:hideHardLinks {defaultExcludedItems} onClose={toggleSettings} />
 		{:else}
-		<ScanConfig
-			bind:includedDirs
-			bind:excludedDirs
-			bind:activeTool
-			bind:toolConfig={toolConfigs[activeTool]}
-			{defaultExcludedDirs}
-			{scanState}
-			{scanResults}
-			{checkedFiles}
-			onStartScan={startScan}
-			onCancelScan={cancelScan}
-			onAddDir={openModal}
-			onDelete={handleDelete}
-			onFix={handleFix}
-			onLink={handleLink}
-		/>
-
-		<div class="flex min-h-0 flex-1 overflow-hidden">
-			<ScanResults
+			<ScanConfig
+				bind:includedDirs
+				bind:excludedDirs
+				bind:activeTool
+				bind:toolConfig={toolConfigs[activeTool]}
+				{defaultExcludedDirs}
 				{scanState}
-				{scanError}
 				{scanResults}
-				{scanProgress}
-				{actionNotice}
-				onDismissNotice={() => (actionNotice = null)}
-				onSelectFile={selectFile}
 				{checkedFiles}
-				{activeTool}
+				onStartScan={startScan}
+				onCancelScan={cancelScan}
+				onAddDir={openModal}
+				onDelete={handleDelete}
+				onFix={handleFix}
+				onLink={handleLink}
 			/>
 
-			{#if selectedFile}
-				<FilePreview
-					{selectedFile}
-					{selectedFileSize}
-					groupFiles={selectedFileGroup?.files ?? []}
+			<div class="flex min-h-0 flex-1 overflow-hidden">
+				<ScanResults
+					{scanState}
+					{scanError}
+					{scanResults}
+					{scanProgress}
+					{actionNotice}
+					onDismissNotice={() => (actionNotices[activeTool] = null)}
+					onSelectFile={selectFile}
+					{checkedFiles}
 					{activeTool}
-					onClose={closePreview}
 				/>
-			{/if}
-		</div>
+
+				{#if selectedFile}
+					<FilePreview
+						{selectedFile}
+						{selectedFileSize}
+						groupFiles={selectedFileGroup?.files ?? []}
+						groupSize={selectedFileGroup?.size ?? 0}
+						{activeTool}
+						onClose={closePreview}
+					/>
+				{/if}
+			</div>
 		{/if}
 	</div>
 </div>

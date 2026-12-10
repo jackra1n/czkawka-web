@@ -1,7 +1,9 @@
+import { isToolId, type ToolId } from '$lib/tools';
+
 const STORAGE_KEY = 'czkawka-ui-state';
 
 export interface UiState {
-	activeTool: string;
+	activeTool: ToolId;
 	selectedFile: string | null;
 	sidebarCollapsed: boolean;
 	showSettings: boolean;
@@ -10,14 +12,20 @@ export interface UiState {
 
 export function loadUiState(): UiState {
 	if (typeof localStorage === 'undefined') {
-		return { activeTool: 'duplicates', selectedFile: null, sidebarCollapsed: false, showSettings: false, hideHardLinks: true };
+		return {
+			activeTool: 'duplicates',
+			selectedFile: null,
+			sidebarCollapsed: false,
+			showSettings: false,
+			hideHardLinks: true,
+		};
 	}
 	try {
 		const raw = localStorage.getItem(STORAGE_KEY);
 		if (raw) {
 			const parsed = JSON.parse(raw);
 			return {
-				activeTool: parsed.activeTool ?? 'duplicates',
+				activeTool: isToolId(parsed.activeTool) ? parsed.activeTool : 'duplicates',
 				selectedFile: parsed.selectedFile ?? null,
 				sidebarCollapsed: parsed.sidebarCollapsed ?? false,
 				showSettings: parsed.showSettings ?? false,
@@ -27,7 +35,13 @@ export function loadUiState(): UiState {
 	} catch {
 		// ignore
 	}
-	return { activeTool: 'duplicates', selectedFile: null, sidebarCollapsed: false, showSettings: false, hideHardLinks: true };
+	return {
+		activeTool: 'duplicates',
+		selectedFile: null,
+		sidebarCollapsed: false,
+		showSettings: false,
+		hideHardLinks: true,
+	};
 }
 
 export function saveUiState(state: UiState): void {

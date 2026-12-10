@@ -1,17 +1,19 @@
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use crossbeam_channel::Sender;
 use czkawka_core::common::model::CheckingMethod;
 use czkawka_core::common::progress_data::ProgressData;
-use czkawka_core::common::traits::Search;
 use czkawka_core::tools::same_music::{MusicSimilarity, SameMusic, SameMusicParameters};
 
-use crate::models::{FileGroup, ScanRequest, ScanResults, ScannedFile};
-use crate::scanners::configure_common_data;
+use crate::models::{FileGroup, ScanRequest, ScannedFile};
+use crate::scanners::{configure_common_data, scanned_file, search, similar_groups};
 
 pub fn run(
-    request: ScanRequest,
+    request: &ScanRequest,
     progress_sender: &Sender<ProgressData>,
-    stop_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
-) -> Result<ScanResults, String> {
+    stop_flag: &Arc<AtomicBool>,
+) -> Result<Vec<FileGroup>, String> {
     let check_type = request
         .music_check_type
         .as_deref()
@@ -23,88 +25,27 @@ pub fn run(
         .transpose()?
         .unwrap_or(CheckingMethod::AudioTags);
 
-    // The constructor requires nonempty tag criteria even in fingerprint mode.
-    let music_similarity = MusicSimilarity::TRACK_TITLE
-        | MusicSimilarity::TRACK_ARTIST
-        | MusicSimilarity::YEAR
-        | MusicSimilarity::LENGTH
-        | MusicSimilarity::GENRE
-        | MusicSimilarity::BITRATE;
+    // Tag mode skips files with an empty value in any compared tag, so only compare tags most files have
+    let music_similarity = MusicSimilarity::TRACK_TITLE | MusicSimilarity::TRACK_ARTIST;
 
     let params = SameMusicParameters::new(music_similarity, true, check_type, 5.0, 5.0, true);
 
     let mut finder = SameMusic::new(params);
-    configure_common_data(&mut finder, &request);
+    configure_common_data(&mut finder, request);
+    search(&mut finder, stop_flag, progress_sender)?;
 
-    finder.search(&stop_flag, Some(progress_sender));
-
-    let info = finder.get_information();
-    let groups = finder.get_duplicated_music_entries();
-
-    let mut music_groups = Vec::new();
-    let mut total_files = 0;
-
-    for group in groups {
-        if group.len() < 2 {
-            continue;
-        }
-        let mut files = Vec::new();
-        let mut hash = String::new();
-        for entry in group {
-            let path = entry.path.to_string_lossy().to_string();
-            let modified_date = if entry.modified_date > 0 {
-                Some(entry.modified_date * 1000)
-            } else {
-                None
-            };
-            let similarity = if !entry.track_title.is_empty() || !entry.track_artist.is_empty() {
-                Some(
+    Ok(similar_groups(
+        finder.get_duplicated_music_entries(),
+        |entry| {
+            let has_tags = !entry.track_title.is_empty() || !entry.track_artist.is_empty();
+            ScannedFile {
+                similarity: has_tags.then(|| {
                     format!("{} - {}", entry.track_title, entry.track_artist)
                         .trim_end_matches(" - ")
-                        .to_string(),
-                )
-            } else {
-                None
-            };
-            files.push(ScannedFile {
-                path,
-                modified_date,
-                dimensions: None,
-                similarity,
-                size: Some(entry.size),
-                exif_tags: None,
-            });
-            if hash.is_empty() {
-                hash = format!(
-                    "{}|{}|{}|{}",
-                    entry.track_title, entry.track_artist, entry.year, entry.genre
-                );
+                        .to_string()
+                }),
+                ..scanned_file(entry)
             }
-        }
-        total_files += files.len();
-        music_groups.push(FileGroup {
-            size: group[0].size,
-            hash,
-            files,
-        });
-    }
-
-    let wasted_space: u64 = music_groups
-        .iter()
-        .map(|g| {
-            if g.files.len() > 1 {
-                g.size * (g.files.len() as u64 - 1)
-            } else {
-                0
-            }
-        })
-        .sum();
-
-    Ok(ScanResults {
-        total_groups: music_groups.len(),
-        total_items: total_files,
-        wasted_bytes: wasted_space,
-        scanning_time_ms: info.scanning_time.as_millis() as u64,
-        groups: music_groups,
-    })
+        },
+    ))
 }

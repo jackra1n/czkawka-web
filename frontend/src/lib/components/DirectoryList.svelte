@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Plus, X, Eye, EyeOff, RotateCcw } from 'lucide-svelte';
+	import { Plus, X, Eye, EyeOff, RotateCcw } from '@lucide/svelte';
 	import Tooltip from './ui/Tooltip.svelte';
 
 	let {

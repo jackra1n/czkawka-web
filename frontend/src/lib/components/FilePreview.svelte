@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { X, Maximize2, Minimize2, GripVertical } from 'lucide-svelte';
+	import type { ToolId } from '$lib/tools';
+	import { X, Maximize2, Minimize2, GripVertical } from '@lucide/svelte';
 	import { formatBytes, getPreviewType } from '$lib/utils';
 	import { getFileUrl, fetchFileText } from '$lib/api';
 	import type { ScannedFile } from '$lib/api';
@@ -18,24 +19,21 @@
 		selectedFile,
 		selectedFileSize,
 		groupFiles,
+		groupSize,
 		activeTool,
 		onClose,
 	}: {
 		selectedFile: string;
 		selectedFileSize: number;
 		groupFiles: ScannedFile[];
-		activeTool: string;
+		groupSize: number;
+		activeTool: ToolId;
 		onClose: () => void;
 	} = $props();
 
 	let selectedExifTags = $derived(groupFiles.find((f) => f.path === selectedFile)?.exif_tags ?? []);
 	let isExifTool = $derived(activeTool === 'exif-remover');
-	let detailView = $state<'exif' | 'preview'>('exif');
-
-	// Default to the EXIF breakdown when entering the EXIF tool, otherwise show the file preview.
-	$effect(() => {
-		detailView = isExifTool ? 'exif' : 'preview';
-	});
+	let detailView = $derived<'exif' | 'preview'>(isExifTool ? 'exif' : 'preview');
 
 	let textContent = $state('');
 	let textLoading = $state(false);
@@ -60,6 +58,7 @@
 	let compareUrl = $derived(compareTarget ? getFileUrl(compareTarget) : '');
 
 	let selectedFileDims = $derived(groupFiles.find((f) => f.path === selectedFile)?.dimensions ?? '');
+	let compareFileSize = $derived(groupFiles.find((f) => f.path === compareTarget)?.size ?? groupSize);
 	let compareFileDims = $derived(
 		compareTarget ? (groupFiles.find((f) => f.path === compareTarget)?.dimensions ?? '') : '',
 	);
@@ -330,6 +329,7 @@
 						{compareUrl}
 						compareTarget={compareTarget ?? ''}
 						{compareFileDims}
+						{compareFileSize}
 						{colorCodingEnabled}
 						onMediaError={handleMediaError}
 					/>
@@ -342,6 +342,7 @@
 						{compareUrl}
 						compareTarget={compareTarget ?? ''}
 						{compareFileDims}
+						{compareFileSize}
 						{swipePercent}
 						onSwipeDrag={startSwipeDrag}
 					/>
@@ -354,6 +355,7 @@
 						{compareUrl}
 						compareTarget={compareTarget ?? ''}
 						{compareFileDims}
+						{compareFileSize}
 						{onionOpacity}
 						{colorCodingEnabled}
 					/>

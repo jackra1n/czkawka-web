@@ -1,4 +1,8 @@
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use crossbeam_channel::Sender;
 
 use czkawka_core::common::model::CheckingMethod;
 use czkawka_core::common::progress_data::{
@@ -6,8 +10,9 @@ use czkawka_core::common::progress_data::{
     SimilarImagesStage, SimilarVideosStage, ToolStage, VideoOptimizerStage,
 };
 use czkawka_core::common::tool_data::{CommonData, DeleteMethod};
+use czkawka_core::common::traits::{ResultEntry, Search};
 
-use crate::models::{ScanProgress, ScanRequest, SharedProgress};
+use crate::models::{FileGroup, ScanProgress, ScanRequest, ScannedFile, SharedProgress};
 
 pub mod bad_extensions;
 pub mod bad_names;
@@ -50,6 +55,58 @@ pub fn configure_common_data<T: CommonData>(tool: &mut T, request: &ScanRequest)
     tool.set_delete_method(DeleteMethod::None);
     tool.set_dry_run(true);
     tool.set_hide_hard_links(request.hide_hard_links);
+}
+
+pub fn search<T: Search + CommonData>(
+    finder: &mut T,
+    stop_flag: &Arc<AtomicBool>,
+    progress_sender: &Sender<ProgressData>,
+) -> Result<(), String> {
+    finder.search(stop_flag, Some(progress_sender));
+    match &finder.get_text_messages().critical {
+        Some(error) => Err(error.clone()),
+        None => Ok(()),
+    }
+}
+
+pub fn scanned_file<T: ResultEntry>(entry: &T) -> ScannedFile {
+    let modified = entry.get_modified_date();
+    ScannedFile {
+        path: entry.get_path().to_string_lossy().into_owned(),
+        modified_date: (modified > 0).then_some(modified * 1000),
+        dimensions: None,
+        similarity: None,
+        size: Some(entry.get_size()),
+        exif_tags: None,
+    }
+}
+
+pub fn file_group(files: Vec<ScannedFile>) -> FileGroup {
+    FileGroup {
+        size: files.first().and_then(|f| f.size).unwrap_or(0),
+        files,
+    }
+}
+
+pub fn similar_groups<T: ResultEntry>(
+    groups: &[Vec<T>],
+    to_file: impl Fn(&T) -> ScannedFile,
+) -> Vec<FileGroup> {
+    groups
+        .iter()
+        .filter(|g| g.len() > 1)
+        .map(|g| file_group(g.iter().map(&to_file).collect()))
+        .collect()
+}
+
+pub fn single_groups<'a, T: ResultEntry + 'a>(
+    entries: impl IntoIterator<Item = &'a T>,
+    to_file: impl Fn(&T) -> ScannedFile,
+) -> Vec<FileGroup> {
+    entries
+        .into_iter()
+        .map(|e| file_group(vec![to_file(e)]))
+        .collect()
 }
 
 pub fn stage_label(stage: ToolStage) -> String {

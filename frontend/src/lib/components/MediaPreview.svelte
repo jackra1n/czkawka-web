@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { File, LoaderCircle } from 'lucide-svelte';
+	import { File, LoaderCircle } from '@lucide/svelte';
 	import ErrorIcon from './ErrorIcon.svelte';
 
 	let {

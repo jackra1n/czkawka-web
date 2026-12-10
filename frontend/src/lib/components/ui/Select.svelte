@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronDown } from 'lucide-svelte';
+	import { ChevronDown } from '@lucide/svelte';
 	import { fade } from 'svelte/transition';
 
 	let {
@@ -20,13 +20,10 @@
 	let triggerEl = $state<HTMLElement>();
 	let rect = $state<DOMRect>();
 	let activeIdx = $state(-1);
-	let listboxId = $state('');
+	const uid = $props.id();
+	const listboxId = $derived(`${id ?? uid}-listbox`);
 
 	const selected = $derived(options.find((o) => String(o.value) === String(value)) ?? options[0]);
-
-	$effect(() => {
-		listboxId = id ? `${id}-listbox` : `select-${Math.random().toString(36).slice(2, 9)}`;
-	});
 
 	function toggle() {
 		if (disabled) return;

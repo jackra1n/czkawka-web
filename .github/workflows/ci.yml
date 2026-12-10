@@ -18,12 +18,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+        uses: jdx/mise-action@v5
         with:
-          bun-version: latest
+          install_args: bun
 
       - name: Install Dependencies
         working-directory: frontend
@@ -33,26 +33,35 @@ jobs:
         working-directory: frontend
         run: bun run check
 
-      - name: ESLint
+      - name: Prettier + ESLint
         working-directory: frontend
-        run: bunx eslint .
+        run: bun run lint
 
   backend:
     name: Backend Checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: jdx/mise-action@v5
         with:
-          components: clippy, rustfmt
+          install_args: rust
 
-      - name: Clippy
-        working-directory: backend
-        run: cargo clippy -- -D warnings
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
 
       - name: Format Check
         working-directory: backend
         run: cargo fmt -- --check
+
+      - name: Clippy
+        working-directory: backend
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        working-directory: backend
+        run: cargo test --locked

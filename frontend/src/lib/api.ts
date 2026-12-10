@@ -1,3 +1,5 @@
+import type { ToolId } from '$lib/tools';
+
 const API_BASE = '';
 
 export interface ScanRequest {
@@ -6,7 +8,7 @@ export interface ScanRequest {
 	excluded_items?: string;
 	hide_hard_links?: boolean;
 	min_file_size?: number;
-	tool_id?: string;
+	tool_id?: ToolId;
 	// Big files options
 	number_of_files?: number;
 	search_mode?: string;
@@ -36,7 +38,7 @@ export interface ScanRequest {
 }
 
 export interface FixRequest {
-	tool_id: string;
+	tool_id: ToolId;
 	files: string[];
 	bad_name_uppercase_extension?: boolean;
 	bad_name_emoji?: boolean;
@@ -79,7 +81,6 @@ export interface ScannedFile {
 
 export interface FileGroup {
 	size: number;
-	hash: string;
 	files: ScannedFile[];
 }
 
@@ -115,7 +116,7 @@ export interface AppState {
 		excluded: string[];
 		excluded_items: string;
 	};
-	tools: Record<string, ToolState>;
+	tools: Partial<Record<ToolId, ToolState>>;
 	last_browser_directory?: string | null;
 }
 
@@ -151,7 +152,7 @@ export interface ActionNotice {
 }
 
 export interface LinkRequest {
-	tool_id: string;
+	tool_id: ToolId;
 	link_type: 'hard' | 'soft';
 	files: string[];
 }
@@ -249,14 +250,22 @@ export function getFileUrl(path: string): string {
 	return `${API_BASE}/api/file?path=${encodeURIComponent(path)}`;
 }
 
+const TEXT_PREVIEW_CHARS = 3000;
+const TEXT_PREVIEW_BYTES = 16384;
+
 export async function fetchFileText(path: string, signal?: AbortSignal): Promise<string> {
-	const res = await fetch(getFileUrl(path), { signal });
+	const res = await fetch(getFileUrl(path), {
+		signal,
+		headers: { Range: `bytes=0-${TEXT_PREVIEW_BYTES - 1}` },
+	});
 	if (!res.ok) {
 		const text = await res.text().catch(() => 'Unknown error');
 		throw new Error(`HTTP ${res.status}: ${text}`);
 	}
 	const text = await res.text();
-	return text.length > 3000 ? text.slice(0, 3000) + '\n\n... (truncated)' : text;
+	const fileSize = Number(res.headers.get('content-range')?.split('/')[1] ?? 0);
+	const truncated = text.length > TEXT_PREVIEW_CHARS || fileSize > TEXT_PREVIEW_BYTES;
+	return truncated ? text.slice(0, TEXT_PREVIEW_CHARS) + '\n\n... (truncated)' : text;
 }
 
 export const api = {
@@ -300,14 +309,14 @@ export const api = {
 		return fetchJson('/api/browser-directory');
 	},
 
-	updateToolState(toolId: string, checkedFiles: string[]): Promise<void> {
+	updateToolState(toolId: ToolId, checkedFiles: string[]): Promise<void> {
 		return fetchVoid(`/api/state/tools/${toolId}`, {
 			method: 'POST',
 			body: JSON.stringify({ checked_files: checkedFiles }),
 		});
 	},
 
-	deleteFiles(toolId: string, files: string[]): Promise<DeleteResponse> {
+	deleteFiles(toolId: ToolId, files: string[]): Promise<DeleteResponse> {
 		return fetchJson('/api/delete', {
 			method: 'POST',
 			body: JSON.stringify({ tool_id: toolId, files }),

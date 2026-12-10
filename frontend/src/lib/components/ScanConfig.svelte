@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Search, ChevronDown, ChevronUp, RotateCcw } from 'lucide-svelte';
+	import { Search, ChevronDown, ChevronUp, RotateCcw } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { ScanResults, ToolConfig } from '$lib/api';
 	import DirectoryList from './DirectoryList.svelte';
@@ -7,11 +7,12 @@
 	import ToolSettings from './ToolSettings.svelte';
 	import Tooltip from './ui/Tooltip.svelte';
 	import { DEFAULT_TOOL_CONFIGS } from '$lib/defaults';
+	import type { ToolId } from '$lib/tools';
 
 	let {
 		includedDirs = $bindable<string[]>(),
 		excludedDirs = $bindable<string[]>(),
-		activeTool = $bindable<string>(),
+		activeTool = $bindable<ToolId>(),
 		toolConfig = $bindable<ToolConfig>({}),
 		defaultExcludedDirs = [],
 		scanState,
@@ -26,7 +27,7 @@
 	}: {
 		includedDirs: string[];
 		excludedDirs: string[];
-		activeTool: string;
+		activeTool: ToolId;
 		toolConfig: ToolConfig;
 		defaultExcludedDirs?: string[];
 		scanState: 'idle' | 'running' | 'cancelling' | 'completed' | 'error';
@@ -43,18 +44,10 @@
 	let activeTab = $state<'directories' | 'settings'>('directories');
 	let collapsed = $state(false);
 
-	const SETTINGS_TOOLS = new Set([
-		'similar-images',
-		'similar-videos',
-		'big-files',
-		'same-music',
-		'broken-files',
-		'bad-extensions',
-		'bad-names',
-	]);
+	const hasSettings = $derived(Object.keys(DEFAULT_TOOL_CONFIGS[activeTool]).length > 0);
 
 	$effect(() => {
-		if (activeTab === 'settings' && !SETTINGS_TOOLS.has(activeTool)) {
+		if (activeTab === 'settings' && !hasSettings) {
 			activeTab = 'directories';
 		}
 	});
@@ -109,7 +102,7 @@
 			<div class="mb-3 flex items-center justify-between border-b border-border pt-3">
 				<div class="flex">
 					{#each [{ k: 'directories', l: 'Directories' }, { k: 'settings', l: 'Settings' }] as t (t.k)}
-						{#if t.k !== 'settings' || SETTINGS_TOOLS.has(activeTool)}
+						{#if t.k !== 'settings' || hasSettings}
 							<button
 								type="button"
 								onclick={() => (activeTab = t.k as typeof activeTab)}

@@ -1,6 +1,7 @@
 import type { ToolConfig } from '$lib/api';
+import type { ToolId } from '$lib/tools';
 
-export const DEFAULT_TOOL_CONFIGS: Record<string, ToolConfig> = {
+export const DEFAULT_TOOL_CONFIGS: Record<ToolId, ToolConfig> = {
 	duplicates: {},
 	'empty-files': {},
 	'empty-folders': {},
