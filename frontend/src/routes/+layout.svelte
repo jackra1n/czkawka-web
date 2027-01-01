@@ -1,8 +1,8 @@
 <script lang="ts">
 	import './layout.css';
-	import { api } from '$lib/api';
+	import { api } from '#lib/api.ts';
 	import { onMount } from 'svelte';
-	import Tooltip from '$lib/components/ui/Tooltip.svelte';
+	import Tooltip from '#lib/components/ui/Tooltip.svelte';
 
 	let { children } = $props();
 

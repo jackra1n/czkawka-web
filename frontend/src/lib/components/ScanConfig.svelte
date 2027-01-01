@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { Search, ChevronDown, ChevronUp, RotateCcw } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import type { ScanResults, ToolConfig } from '$lib/api';
+	import type { ScanResults, ToolConfig } from '#lib/api.ts';
 	import DirectoryList from './DirectoryList.svelte';
 	import ScanActions from './ScanActions.svelte';
 	import ToolSettings from './ToolSettings.svelte';
 	import Tooltip from './ui/Tooltip.svelte';
-	import { DEFAULT_TOOL_CONFIGS } from '$lib/defaults';
-	import type { ToolId } from '$lib/tools';
+	import { DEFAULT_TOOL_CONFIGS } from '#lib/defaults.ts';
+	import type { ToolId } from '#lib/tools.ts';
 
 	let {
 		includedDirs = $bindable<string[]>(),

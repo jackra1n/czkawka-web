@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { Search, ArrowUp, ArrowDown } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import type { ScanResults, ScannedFile, ScanProgress, ActionNotice } from '$lib/api';
-	import { formatBytes, formatDuration, formatDate } from '$lib/utils';
-	import { computeVirtualLayout, findVisibleRange } from '$lib/virtualList';
+	import type { ScanResults, ScannedFile, ScanProgress, ActionNotice } from '#lib/api.ts';
+	import { formatBytes, formatDuration, formatDate } from '#lib/utils.ts';
+	import { computeVirtualLayout, findVisibleRange } from '#lib/virtualList.ts';
 	import Tooltip from './ui/Tooltip.svelte';
 	import Checkbox from './ui/Checkbox.svelte';
 	import ExifTagsCell from './ExifTagsCell.svelte';
 	import ScanProgressView from './ScanProgressView.svelte';
 	import ActionNoticeBar from './ActionNoticeBar.svelte';
-	import { TOOL, type ToolId } from '$lib/tools';
-	import { COLUMNS, sortResults, splitPath } from '$lib/results';
+	import { TOOL, type ToolId } from '#lib/tools.ts';
+	import { COLUMNS, sortResults, splitPath } from '#lib/results.ts';
 
 	let {
 		scanState,

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { X, TriangleAlert, Info } from '@lucide/svelte';
-	import type { ActionNotice } from '$lib/api';
+	import type { ActionNotice } from '#lib/api.ts';
 
 	let { notice, onDismiss }: { notice: ActionNotice; onDismiss?: () => void } = $props();
 </script>

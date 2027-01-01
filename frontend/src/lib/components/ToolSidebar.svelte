@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { PanelLeft, PanelLeftClose, Settings } from '@lucide/svelte';
-	import { TOOLS, type ToolId } from '$lib/tools';
+	import { TOOLS, type ToolId } from '#lib/tools.ts';
 
 	let {
 		activeTool,

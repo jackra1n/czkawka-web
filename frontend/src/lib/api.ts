@@ -1,4 +1,4 @@
-import type { ToolId } from '$lib/tools';
+import type { ToolId } from '#lib/tools.ts';
 
 const API_BASE = '';
 

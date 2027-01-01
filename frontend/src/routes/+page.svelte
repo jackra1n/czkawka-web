@@ -8,17 +8,17 @@
 		type ScanProgress,
 		type ScanRequest,
 		type ActionNotice,
-	} from '$lib/api';
-	import DirectoryBrowserModal from '$lib/components/DirectoryBrowserModal.svelte';
-	import ToolSidebar from '$lib/components/ToolSidebar.svelte';
-	import ScanConfig from '$lib/components/ScanConfig.svelte';
-	import ScanResults from '$lib/components/ScanResults.svelte';
-	import FilePreview from '$lib/components/FilePreview.svelte';
-	import Settings from '$lib/components/Settings.svelte';
-	import { loadUiState, saveUiState, type UiState } from '$lib/stores/uiState';
+	} from '#lib/api.ts';
+	import DirectoryBrowserModal from '#lib/components/DirectoryBrowserModal.svelte';
+	import ToolSidebar from '#lib/components/ToolSidebar.svelte';
+	import ScanConfig from '#lib/components/ScanConfig.svelte';
+	import ScanResults from '#lib/components/ScanResults.svelte';
+	import FilePreview from '#lib/components/FilePreview.svelte';
+	import Settings from '#lib/components/Settings.svelte';
+	import { loadUiState, saveUiState, type UiState } from '#lib/stores/uiState.ts';
 	import { onDestroy } from 'svelte';
-	import { DEFAULT_TOOL_CONFIGS } from '$lib/defaults';
-	import { TOOL, type ToolId } from '$lib/tools';
+	import { DEFAULT_TOOL_CONFIGS } from '#lib/defaults.ts';
+	import { TOOL, type ToolId } from '#lib/tools.ts';
 
 	// ---- State ----
 	// Plain cache of the saved state of every tool, the template never reads it

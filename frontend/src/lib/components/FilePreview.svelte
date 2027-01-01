@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { ToolId } from '$lib/tools';
+	import type { ToolId } from '#lib/tools.ts';
 	import { X, Maximize2, Minimize2, GripVertical } from '@lucide/svelte';
-	import { formatBytes, getPreviewType } from '$lib/utils';
-	import { getFileUrl, fetchFileText } from '$lib/api';
-	import type { ScannedFile } from '$lib/api';
+	import { formatBytes, getPreviewType } from '#lib/utils.ts';
+	import { getFileUrl, fetchFileText } from '#lib/api.ts';
+	import type { ScannedFile } from '#lib/api.ts';
 	import ErrorIcon from './ErrorIcon.svelte';
 	import MediaPreview from './MediaPreview.svelte';
 	import Tooltip from './ui/Tooltip.svelte';

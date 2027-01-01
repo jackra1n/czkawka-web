@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ScanProgress } from '$lib/api';
+	import type { ScanProgress } from '#lib/api.ts';
 
 	let { progress, text }: { progress: ScanProgress | null; text: string } = $props();
 

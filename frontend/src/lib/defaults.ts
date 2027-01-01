@@ -1,5 +1,5 @@
-import type { ToolConfig } from '$lib/api';
-import type { ToolId } from '$lib/tools';
+import type { ToolConfig } from '#lib/api.ts';
+import type { ToolId } from '#lib/tools.ts';
 
 export const DEFAULT_TOOL_CONFIGS: Record<ToolId, ToolConfig> = {
 	duplicates: {},
