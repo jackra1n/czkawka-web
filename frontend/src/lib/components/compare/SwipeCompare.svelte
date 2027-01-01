@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { MoveHorizontal } from 'lucide-svelte';
+	import { MoveHorizontal } from '@lucide/svelte';
 	import { formatBytes } from '$lib/utils';
 	import Tooltip from '../ui/Tooltip.svelte';
 
@@ -11,6 +11,7 @@
 		compareUrl,
 		compareTarget,
 		compareFileDims,
+		compareFileSize,
 		swipePercent,
 		onSwipeDrag,
 	}: {
@@ -21,6 +22,7 @@
 		compareUrl: string;
 		compareTarget: string;
 		compareFileDims: string;
+		compareFileSize: number;
 		swipePercent: number;
 		onSwipeDrag: (e: MouseEvent) => void;
 	} = $props();
@@ -65,7 +67,7 @@
 			{formatBytes(selectedFileSize)}{selectedFileDims ? ` • ${selectedFileDims}` : ''}
 		</div>
 		<div class="min-w-0 flex-1 truncate text-right text-xs text-text-muted">
-			{formatBytes(selectedFileSize)}{compareFileDims ? ` • ${compareFileDims}` : ''}
+			{formatBytes(compareFileSize)}{compareFileDims ? ` • ${compareFileDims}` : ''}
 		</div>
 	</div>
 </div>

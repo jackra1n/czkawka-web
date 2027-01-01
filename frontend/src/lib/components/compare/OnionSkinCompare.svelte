@@ -10,6 +10,7 @@
 		compareUrl,
 		compareTarget,
 		compareFileDims,
+		compareFileSize,
 		onionOpacity,
 		colorCodingEnabled,
 	}: {
@@ -20,6 +21,7 @@
 		compareUrl: string;
 		compareTarget: string;
 		compareFileDims: string;
+		compareFileSize: number;
 		onionOpacity: number;
 		colorCodingEnabled: boolean;
 	} = $props();
@@ -66,7 +68,7 @@
 			{formatBytes(selectedFileSize)}{selectedFileDims ? ` • ${selectedFileDims}` : ''}
 		</div>
 		<div class="min-w-0 flex-1 truncate text-right text-xs text-text-muted">
-			{formatBytes(selectedFileSize)}{compareFileDims ? ` • ${compareFileDims}` : ''}
+			{formatBytes(compareFileSize)}{compareFileDims ? ` • ${compareFileDims}` : ''}
 		</div>
 	</div>
 </div>

@@ -30,6 +30,11 @@
           "type": "toml",
           "path": "backend/Cargo.toml",
           "jsonpath": "$.package.version"
+        },
+        {
+          "type": "toml",
+          "path": "backend/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value=='backend')].version"
         }
       ]
     }

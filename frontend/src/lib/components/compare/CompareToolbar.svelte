@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Columns2, MoveHorizontal, Layers, Image, Settings } from 'lucide-svelte';
+	import { Columns2, MoveHorizontal, Layers, Image, Settings } from '@lucide/svelte';
 	import { getFileUrl } from '$lib/api';
 	import type { ScannedFile } from '$lib/api';
 	import Tooltip from '../ui/Tooltip.svelte';

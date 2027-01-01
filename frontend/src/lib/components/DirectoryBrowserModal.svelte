@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { X, Folder, ChevronRight, Loader, Eye, EyeOff } from 'lucide-svelte';
+	import { X, Folder, ChevronRight, Loader, Eye, EyeOff } from '@lucide/svelte';
 	import Tooltip from './ui/Tooltip.svelte';
 
 	interface Props {

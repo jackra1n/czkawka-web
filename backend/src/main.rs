@@ -1,7 +1,7 @@
-use std::collections::HashMap;
+use std::future::IntoFuture;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::Mutex;
+use std::time::Duration;
 
 use axum::{
     Router,
@@ -9,8 +9,12 @@ use axum::{
 };
 use czkawka_core::common::config_cache_path::set_config_cache_path;
 use tokio::net::TcpListener;
-use tower_http::cors::CorsLayer;
 use tower_http::services::{ServeDir, ServeFile};
+
+// musl's allocator is slow under multithreaded load, which hurts image and video scans
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 mod handlers;
 mod models;
@@ -29,15 +33,12 @@ async fn main() {
 
     let mut persistent_state = state::load_state(&state_path);
     for tool in persistent_state.tools.values_mut() {
-        if tool.status == "running" {
+        // Older versions saved never-scanned tools with an empty status
+        if tool.status == "running" || tool.status.is_empty() {
             tool.status = "idle".to_string();
             tool.scan_id = None;
         }
     }
-    if let Err(e) = state::save_state(&state_path, &persistent_state) {
-        log::warn!("Failed to save cleaned state on startup: {e}");
-    }
-
     let port = std::env::var("PORT")
         .ok()
         .and_then(|p| p.parse::<u16>().ok())
@@ -45,11 +46,8 @@ async fn main() {
 
     log::info!("Backend starting on 0.0.0.0:{port}");
 
-    let app_state = Arc::new(models::AppState {
-        scans: Arc::new(Mutex::new(HashMap::new())),
-        persistent: Arc::new(Mutex::new(persistent_state)),
-        state_path,
-    });
+    let app_state = Arc::new(models::AppState::new(persistent_state, state_path));
+    app_state.save();
 
     let frontend_build_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../frontend/build");
 
@@ -88,9 +86,41 @@ async fn main() {
             ServeDir::new(&frontend_build_dir)
                 .fallback(ServeFile::new(frontend_build_dir.join("index.html"))),
         )
-        .layer(CorsLayer::permissive())
-        .with_state(app_state);
+        .with_state(Arc::clone(&app_state));
 
     let listener = TcpListener::bind(format!("0.0.0.0:{port}")).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    let server = axum::serve(listener, app).with_graceful_shutdown(shutdown_signal());
+    // Open requests like a streaming video preview only get a few seconds to finish
+    let drain_deadline = async {
+        shutdown_signal().await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    };
+    tokio::select! {
+        result = server.into_future() => result.unwrap(),
+        _ = drain_deadline => log::warn!("Open requests did not finish in time"),
+    }
+
+    log::info!("Shutting down");
+    if let Err(e) = app_state.save_now() {
+        log::error!("Failed to save state on shutdown: {e}");
+    }
+    // Exit right away instead of waiting for running scans to finish
+    std::process::exit(0);
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("listen for SIGTERM")
+            .recv()
+            .await;
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
 }

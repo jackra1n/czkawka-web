@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Search, ArrowUp, ArrowDown, X, TriangleAlert, Info } from 'lucide-svelte';
+	import { Search, ArrowUp, ArrowDown } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { ScanResults, ScannedFile, ScanProgress, ActionNotice } from '$lib/api';
 	import { formatBytes, formatDuration, formatDate } from '$lib/utils';
@@ -7,6 +7,10 @@
 	import Tooltip from './ui/Tooltip.svelte';
 	import Checkbox from './ui/Checkbox.svelte';
 	import ExifTagsCell from './ExifTagsCell.svelte';
+	import ScanProgressView from './ScanProgressView.svelte';
+	import ActionNoticeBar from './ActionNoticeBar.svelte';
+	import { TOOL, type ToolId } from '$lib/tools';
+	import { COLUMNS, sortResults, splitPath } from '$lib/results';
 
 	let {
 		scanState,
@@ -27,7 +31,7 @@
 		onDismissNotice?: () => void;
 		onSelectFile: (file: string | null, size: number) => void;
 		checkedFiles: SvelteSet<string>;
-		activeTool: string;
+		activeTool: ToolId;
 	} = $props();
 
 	let containerEl = $state<HTMLDivElement | null>(null);
@@ -36,111 +40,7 @@
 	let sortDesc = $state(false);
 	let selectedPath = $state<string | null>(null);
 
-	type ColDef = { key: string; label: string; width: number; minWidth: number };
-
-	const TOOL_COLS: Record<string, ColDef[]> = {
-		duplicates: [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 240, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 360, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'empty-files': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'filename', label: 'Filename', width: 300, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 400, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'empty-folders': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'filename', label: 'Folder', width: 300, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 400, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'big-files': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 240, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 360, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		temporary: [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 240, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 360, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'similar-images': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'dimensions', label: 'Dimensions', width: 100, minWidth: 50 },
-			{ key: 'similarity', label: 'Similarity', width: 100, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 200, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 300, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'similar-videos': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'dimensions', label: 'Dimensions', width: 100, minWidth: 50 },
-			{ key: 'similarity', label: 'Duration', width: 100, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 200, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 300, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'same-music': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'similarity', label: 'Track', width: 180, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 200, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 300, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'invalid-symlinks': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'similarity', label: 'Destination', width: 240, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 200, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 300, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'broken-files': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'similarity', label: 'Error', width: 240, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 200, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 300, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'bad-extensions': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'similarity', label: 'Extension', width: 200, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 200, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 300, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'exif-remover': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 220, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 280, minWidth: 50 },
-			{ key: 'exif-tags', label: 'EXIF Tags', width: 260, minWidth: 80 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-		'bad-names': [
-			{ key: 'checkbox', label: '', width: 40, minWidth: 20 },
-			{ key: 'size', label: 'Size', width: 110, minWidth: 50 },
-			{ key: 'similarity', label: 'New Name', width: 220, minWidth: 50 },
-			{ key: 'filename', label: 'Filename', width: 200, minWidth: 50 },
-			{ key: 'path', label: 'Path', width: 300, minWidth: 50 },
-			{ key: 'modified', label: 'Modified', width: 150, minWidth: 50 },
-		],
-	};
-
-	let colDefs = $derived(TOOL_COLS[activeTool] ?? TOOL_COLS.duplicates);
+	let colDefs = $derived(COLUMNS[activeTool]);
 	let colWidths = $state<number[]>([]);
 
 	$effect(() => {
@@ -157,88 +57,6 @@
 	});
 
 	type ListItem = { type: 'file'; file: ScannedFile; size: number } | { type: 'separator' };
-
-	function getPixelCount(dimensions?: string): number {
-		if (!dimensions) return 0;
-		const match = dimensions.match(/^(\d+)x(\d+)$/);
-		if (!match) return 0;
-		return parseInt(match[1], 10) * parseInt(match[2], 10);
-	}
-
-	function compareValues(a: unknown, b: unknown): number {
-		if (a === b) return 0;
-		if (a == null) return 1;
-		if (b == null) return -1;
-
-		const aNum =
-			typeof a === 'number' ? a : typeof a === 'string' && a.trim() !== '' ? Number(a.replace(/%$/, '')) : NaN;
-		const bNum =
-			typeof b === 'number' ? b : typeof b === 'string' && b.trim() !== '' ? Number(b.replace(/%$/, '')) : NaN;
-
-		if (!isNaN(aNum) && !isNaN(bNum)) {
-			return aNum - bNum;
-		}
-
-		return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
-	}
-
-	function getSortValue(file: ScannedFile, group: { size: number }, key: string): string | number {
-		switch (key) {
-			case 'size':
-				return file.size ?? group.size ?? 0;
-			case 'filename':
-				return splitPath(file.path).name.toLowerCase();
-			case 'path':
-				return splitPath(file.path).dir.toLowerCase();
-			case 'modified':
-				return file.modified_date ?? 0;
-			case 'dimensions':
-				return getPixelCount(file.dimensions);
-			case 'similarity':
-				return file.similarity ?? '';
-			case 'exif-tags':
-				return file.exif_tags?.length ?? 0;
-			default:
-				return '';
-		}
-	}
-
-	function sortScanResults(results: ScanResults | null, key: string | null, desc: boolean): ScanResults | null {
-		if (!results || !key) return results;
-
-		const sortedGroups = results.groups.map((group) => {
-			const files = [...group.files];
-			files.sort((a, b) => {
-				const valA = getSortValue(a, group, key);
-				const valB = getSortValue(b, group, key);
-				const cmp = compareValues(valA, valB);
-				return desc ? -cmp : cmp;
-			});
-			return {
-				...group,
-				files,
-			};
-		});
-
-		sortedGroups.sort((gA, gB) => {
-			const fileA = gA.files[0];
-			const fileB = gB.files[0];
-
-			if (!fileA && !fileB) return 0;
-			if (!fileA) return desc ? -1 : 1;
-			if (!fileB) return desc ? 1 : -1;
-
-			const valA = getSortValue(fileA, gA, key);
-			const valB = getSortValue(fileB, gB, key);
-			const cmp = compareValues(valA, valB);
-			return desc ? -cmp : cmp;
-		});
-
-		return {
-			...results,
-			groups: sortedGroups,
-		};
-	}
 
 	function toggleSort(key: string) {
 		if (sortKey === key) {
@@ -257,20 +75,11 @@
 	function buildListItems(results: ScanResults | null): ListItem[] {
 		if (!results) return [];
 		const items: ListItem[] = [];
-		const showSeparators =
-			activeTool !== 'empty-folders' &&
-			activeTool !== 'big-files' &&
-			activeTool !== 'empty-files' &&
-			activeTool !== 'temporary' &&
-			activeTool !== 'invalid-symlinks' &&
-			activeTool !== 'broken-files' &&
-			activeTool !== 'bad-extensions' &&
-			activeTool !== 'exif-remover' &&
-			activeTool !== 'bad-names';
+		const showSeparators = TOOL[activeTool].groups;
 		for (let gi = 0; gi < results.groups.length; gi++) {
 			const group = results.groups[gi];
 			for (const file of group.files) {
-				items.push({ type: 'file', file, size: group.size });
+				items.push({ type: 'file', file, size: file.size ?? group.size });
 			}
 			if (showSeparators && gi < results.groups.length - 1) {
 				items.push({ type: 'separator' });
@@ -279,7 +88,7 @@
 		return items;
 	}
 
-	let sortedResults = $derived(sortScanResults(scanResults, sortKey, sortDesc));
+	let sortedResults = $derived(scanResults && sortKey ? sortResults(scanResults, sortKey, sortDesc) : scanResults);
 	let listItems = $derived(buildListItems(sortedResults));
 
 	let layout = $derived(computeVirtualLayout(listItems, (item) => (item.type === 'separator' ? 16 : 36)));
@@ -423,14 +232,6 @@
 		}
 	}
 
-	function splitPath(fullPath: string): { name: string; dir: string } {
-		const lastSlash = fullPath.lastIndexOf('/');
-		const lastBackslash = fullPath.lastIndexOf('\\');
-		const lastSep = Math.max(lastSlash, lastBackslash);
-		if (lastSep === -1) return { name: fullPath, dir: '' };
-		return { name: fullPath.slice(lastSep + 1), dir: fullPath.slice(0, lastSep) };
-	}
-
 	function startResize(e: MouseEvent, colIndex: number) {
 		e.preventDefault();
 		const startX = e.clientX;
@@ -463,55 +264,8 @@
 		return widths.map((w) => w + 'px').join(' ');
 	}
 
-	const SCAN_TEXTS: Record<string, { scanning: string; empty: string }> = {
-		duplicates: { scanning: 'Scanning for duplicates…', empty: 'No duplicates found.' },
-		'empty-files': { scanning: 'Scanning for empty files…', empty: 'No empty files found.' },
-		'empty-folders': { scanning: 'Scanning for empty folders…', empty: 'No empty folders found.' },
-		'big-files': { scanning: 'Scanning for big files…', empty: 'No big files found.' },
-		'similar-images': {
-			scanning: 'Scanning for similar images…',
-			empty: 'No similar images found.',
-		},
-		'similar-videos': {
-			scanning: 'Scanning for similar videos…',
-			empty: 'No similar videos found.',
-		},
-		'same-music': { scanning: 'Scanning for same music…', empty: 'No same music found.' },
-		'invalid-symlinks': {
-			scanning: 'Scanning for invalid symlinks…',
-			empty: 'No invalid symlinks found.',
-		},
-		'broken-files': { scanning: 'Scanning for broken files…', empty: 'No broken files found.' },
-		'bad-extensions': {
-			scanning: 'Scanning for bad extensions…',
-			empty: 'No bad extensions found.',
-		},
-		'exif-remover': { scanning: 'Scanning for EXIF data…', empty: 'No files with EXIF found.' },
-		'bad-names': { scanning: 'Scanning for bad names…', empty: 'No bad names found.' },
-		temporary: { scanning: 'Scanning for temporary files…', empty: 'No temporary files found.' },
-	};
-	let scanningText = $derived(scanState === 'cancelling' ? 'Cancelling scan…' : (SCAN_TEXTS[activeTool]?.scanning ?? 'Scanning…'));
-	let emptyText = $derived(SCAN_TEXTS[activeTool]?.empty ?? 'Nothing found.');
-
-	function progressPercent(p: ScanProgress): number {
-		if (p.entries_to_check > 0) {
-			return Math.min(99, Math.round((p.entries_checked / p.entries_to_check) * 100));
-		}
-		if (p.max_stage_idx > 0) {
-			return Math.min(99, Math.round((p.current_stage_idx / (p.max_stage_idx + 1)) * 100));
-		}
-		return 0;
-	}
-
-	function progressDetail(p: ScanProgress): string {
-		if (p.entries_to_check > 0) {
-			return `${p.entries_checked.toLocaleString()} / ${p.entries_to_check.toLocaleString()}`;
-		}
-		if (p.entries_checked > 0) {
-			return `${p.entries_checked.toLocaleString()} found`;
-		}
-		return '';
-	}
+	let scanningText = $derived(scanState === 'cancelling' ? 'Cancelling scan…' : TOOL[activeTool].scanning);
+	let emptyText = $derived(TOOL[activeTool].empty);
 </script>
 
 <div
@@ -529,33 +283,7 @@
 			<p class="text-sm">Enter directories and click Search to begin</p>
 		</div>
 	{:else if scanState === 'running' || scanState === 'cancelling'}
-		<div class="flex flex-1 flex-col items-center justify-center gap-4 px-8">
-			{#if scanProgress}
-				<div class="w-full max-w-md space-y-3">
-					<div class="flex items-center justify-between text-sm">
-						<span class="text-text">{scanProgress.stage_label}</span>
-						{#if scanProgress.max_stage_idx > 0}
-							<span class="text-xs text-text-muted">
-								Stage {scanProgress.current_stage_idx + 1} / {scanProgress.max_stage_idx + 1}
-							</span>
-						{/if}
-					</div>
-					<div class="h-2 w-full overflow-hidden rounded-full bg-surface-raised">
-						<div
-							class="h-full rounded-full bg-accent transition-all duration-300 ease-out"
-							style="width: {progressPercent(scanProgress)}%"
-						></div>
-					</div>
-					<div class="flex items-center justify-between text-xs text-text-muted">
-						<span>{progressDetail(scanProgress)}</span>
-						<span>{progressPercent(scanProgress)}%</span>
-					</div>
-				</div>
-			{:else}
-				<div class="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent"></div>
-				<p class="text-sm text-text-muted">{scanningText}</p>
-			{/if}
-		</div>
+		<ScanProgressView progress={scanProgress} text={scanningText} />
 	{:else if scanState === 'error'}
 		<div class="flex flex-1 flex-col items-center justify-center gap-3 p-8">
 			<div
@@ -567,44 +295,13 @@
 	{:else if scanResults}
 		<div class="sticky top-0 z-10 bg-surface">
 			{#if actionNotice}
-				<div
-					class="flex items-start gap-2 border-b px-3 py-2 text-xs {actionNotice.kind === 'error'
-						? 'border-danger/30 bg-danger/10 text-danger'
-						: 'border-accent/30 bg-accent/10 text-text'}"
-				>
-					{#if actionNotice.kind === 'error'}
-						<TriangleAlert class="mt-0.5 h-3.5 w-3.5 shrink-0" />
-					{:else}
-						<Info class="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
-					{/if}
-					<div class="min-w-0 flex-1">
-						<p class="font-medium">{actionNotice.message}</p>
-						{#if actionNotice.details && actionNotice.details.length > 0}
-							<ul class="mt-1 space-y-0.5 text-text-muted">
-								{#each actionNotice.details.slice(0, 5) as detail (detail)}
-									<li class="truncate font-mono">{detail}</li>
-								{/each}
-								{#if actionNotice.details.length > 5}
-									<li>…and {actionNotice.details.length - 5} more</li>
-								{/if}
-							</ul>
-						{/if}
-					</div>
-					<button
-						type="button"
-						onclick={() => onDismissNotice?.()}
-						class="shrink-0 text-text-muted transition-colors hover:text-text"
-						aria-label="Dismiss"
-					>
-						<X class="h-3.5 w-3.5" />
-					</button>
-				</div>
+				<ActionNoticeBar notice={actionNotice} onDismiss={onDismissNotice} />
 			{/if}
 			<!-- Stats bar -->
 			<div class="flex items-center gap-6 border-b border-border px-3 py-1.5 text-xs text-text-muted">
 				<span>Groups: <strong class="text-text">{scanResults.total_groups}</strong></span>
 				<span>Items: <strong class="text-text">{scanResults.total_items}</strong></span>
-				{#if activeTool !== 'empty-folders' && activeTool !== 'big-files' && activeTool !== 'empty-files' && activeTool !== 'temporary' && activeTool !== 'invalid-symlinks' && activeTool !== 'broken-files' && activeTool !== 'bad-extensions' && activeTool !== 'exif-remover' && activeTool !== 'bad-names'}
+				{#if TOOL[activeTool].groups}
 					<span>Wasted: <strong class="text-text">{formatBytes(scanResults.wasted_bytes)}</strong></span>
 				{/if}
 				<span>Duration: <strong class="text-text">{formatDuration(scanResults.scanning_time_ms)}</strong></span>

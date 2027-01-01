@@ -7,7 +7,7 @@ use axum::{
 };
 
 use crate::models::{
-    AppState, BrowserDirectoryResponse, DefaultsResponse, UpdateDirectoriesRequest,
+    AppState, BrowserDirectoryResponse, DefaultsResponse, Tool, UpdateDirectoriesRequest,
     UpdateLastBrowserDirectoryRequest, UpdateToolStateRequest,
 };
 use crate::state;
@@ -51,9 +51,7 @@ pub async fn get_browser_directory(
 
     persistent.last_browser_directory = Some(resolved.clone());
 
-    if let Err(e) = state::save_state(&state.state_path, &persistent) {
-        log::error!("Failed to save browser directory: {e}");
-    }
+    state.save();
 
     Json(BrowserDirectoryResponse { path: resolved })
 }
@@ -66,10 +64,7 @@ pub async fn update_directories(
     persistent.directories.included = request.included;
     persistent.directories.excluded = request.excluded;
     persistent.directories.excluded_items = request.excluded_items;
-    if let Err(e) = state::save_state(&state.state_path, &persistent) {
-        log::error!("Failed to save state: {e}");
-        return StatusCode::INTERNAL_SERVER_ERROR;
-    }
+    state.save();
     StatusCode::OK
 }
 
@@ -79,24 +74,18 @@ pub async fn update_last_browser_directory(
 ) -> StatusCode {
     let mut persistent = state.persistent.lock().unwrap();
     persistent.last_browser_directory = request.path;
-    if let Err(e) = state::save_state(&state.state_path, &persistent) {
-        log::error!("Failed to save last browser directory: {e}");
-        return StatusCode::INTERNAL_SERVER_ERROR;
-    }
+    state.save();
     StatusCode::OK
 }
 
 pub async fn update_tool_state(
     State(state): State<Arc<AppState>>,
-    Path(tool_id): Path<String>,
+    Path(tool_id): Path<Tool>,
     Json(request): Json<UpdateToolStateRequest>,
 ) -> StatusCode {
     let mut persistent = state.persistent.lock().unwrap();
     let tool = persistent.tools.entry(tool_id).or_default();
     tool.checked_files = request.checked_files;
-    if let Err(e) = state::save_state(&state.state_path, &persistent) {
-        log::error!("Failed to save state: {e}");
-        return StatusCode::INTERNAL_SERVER_ERROR;
-    }
+    state.save();
     StatusCode::OK
 }

@@ -1,8 +1,10 @@
+use std::time::Instant;
+
 use crossbeam_channel::unbounded;
 use czkawka_core::common::progress_data::ProgressData;
 
-use crate::models::{ScanRequest, ScanResults, SharedProgress};
-use crate::scanners::spawn_progress_reader;
+use crate::models::{ScanRequest, ScanResults, SharedProgress, Tool};
+use crate::scanners::{self, spawn_progress_reader};
 
 pub fn run_scan(
     request: ScanRequest,
@@ -13,25 +15,25 @@ pub fn run_scan(
 
     let reader_handle = spawn_progress_reader(receiver, shared_progress);
 
-    let result = match request.tool_id.as_str() {
-        "bad-extensions" => crate::scanners::bad_extensions::run(request, &sender, stop_flag),
-        "bad-names" => crate::scanners::bad_names::run(request, &sender, stop_flag),
-        "big-files" => crate::scanners::big_files::run(request, &sender, stop_flag),
-        "broken-files" => crate::scanners::broken_files::run(request, &sender, stop_flag),
-        "duplicates" => crate::scanners::duplicates::run(request, &sender, stop_flag),
-        "empty-files" => crate::scanners::empty_files::run(request, &sender, stop_flag),
-        "empty-folders" => crate::scanners::empty_folders::run(request, &sender, stop_flag),
-        "exif-remover" => crate::scanners::exif_remover::run(request, &sender, stop_flag),
-        "invalid-symlinks" => crate::scanners::invalid_symlinks::run(request, &sender, stop_flag),
-        "same-music" => crate::scanners::same_music::run(request, &sender, stop_flag),
-        "similar-images" => crate::scanners::similar_images::run(request, &sender, stop_flag),
-        "similar-videos" => crate::scanners::similar_videos::run(request, &sender, stop_flag),
-        "temporary" => crate::scanners::temporary::run(request, &sender, stop_flag),
-        _ => Err(format!("Unsupported tool_id: {}", request.tool_id)),
+    let started = Instant::now();
+    let result = match request.tool_id {
+        Tool::BadExtensions => scanners::bad_extensions::run(&request, &sender, &stop_flag),
+        Tool::BadNames => scanners::bad_names::run(&request, &sender, &stop_flag),
+        Tool::BigFiles => scanners::big_files::run(&request, &sender, &stop_flag),
+        Tool::BrokenFiles => scanners::broken_files::run(&request, &sender, &stop_flag),
+        Tool::Duplicates => scanners::duplicates::run(&request, &sender, &stop_flag),
+        Tool::EmptyFiles => scanners::empty_files::run(&request, &sender, &stop_flag),
+        Tool::EmptyFolders => scanners::empty_folders::run(&request, &sender, &stop_flag),
+        Tool::ExifRemover => scanners::exif_remover::run(&request, &sender, &stop_flag),
+        Tool::InvalidSymlinks => scanners::invalid_symlinks::run(&request, &sender, &stop_flag),
+        Tool::SameMusic => scanners::same_music::run(&request, &sender, &stop_flag),
+        Tool::SimilarImages => scanners::similar_images::run(&request, &sender, &stop_flag),
+        Tool::SimilarVideos => scanners::similar_videos::run(&request, &sender, &stop_flag),
+        Tool::Temporary => scanners::temporary::run(&request, &sender, &stop_flag),
     };
 
     drop(sender);
     let _ = reader_handle.join();
 
-    result
+    result.map(|groups| ScanResults::new(groups, started.elapsed().as_millis() as u64))
 }
