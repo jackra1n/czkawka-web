@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { Search, ChevronDown, ChevronUp, RotateCcw } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import type { ScanResults, ToolConfig } from '$lib/api';
+	import type { ScanResults, ToolConfig } from '#lib/api.ts';
 	import DirectoryList from './DirectoryList.svelte';
 	import ScanActions from './ScanActions.svelte';
 	import ToolSettings from './ToolSettings.svelte';
 	import Tooltip from './ui/Tooltip.svelte';
-	import { DEFAULT_TOOL_CONFIGS } from '$lib/defaults';
-	import type { ToolId } from '$lib/tools';
+	import { DEFAULT_TOOL_CONFIGS } from '#lib/defaults.ts';
+	import type { ToolId } from '#lib/tools.ts';
 
 	let {
 		includedDirs = $bindable<string[]>(),
@@ -93,11 +93,7 @@
 		{/if}
 	</button>
 
-	<div
-		class="grid transition-all duration-300 ease-in-out"
-		class:grid-rows-[0fr]={collapsed}
-		class:grid-rows-[1fr]={!collapsed}
-	>
+	<div class="grid transition-all duration-300 ease-in-out {collapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}">
 		<div class="overflow-hidden">
 			<div class="mb-3 flex items-center justify-between border-b border-border pt-3">
 				<div class="flex">

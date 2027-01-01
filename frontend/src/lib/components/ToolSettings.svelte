@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { ToolId } from '$lib/tools';
-	import type { BadNamesConfig, ToolConfig } from '$lib/api';
+	import type { ToolId } from '#lib/tools.ts';
+	import type { BadNamesConfig, ToolConfig } from '#lib/api.ts';
 	import Select from './ui/Select.svelte';
 	import NumberInput from './ui/NumberInput.svelte';
 	import Checkbox from './ui/Checkbox.svelte';

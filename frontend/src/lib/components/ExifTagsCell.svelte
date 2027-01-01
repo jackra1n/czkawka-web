@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ExifTag } from '$lib/api';
+	import type { ExifTag } from '#lib/api.ts';
 	import Tooltip from './ui/Tooltip.svelte';
 
 	let { tags, fallback }: { tags: ExifTag[] | undefined; fallback?: string } = $props();

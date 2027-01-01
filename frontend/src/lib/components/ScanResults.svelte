@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { Search, ArrowUp, ArrowDown } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import type { ScanResults, ScannedFile, ScanProgress, ActionNotice } from '$lib/api';
-	import { formatBytes, formatDuration, formatDate } from '$lib/utils';
-	import { computeVirtualLayout, findVisibleRange } from '$lib/virtualList';
+	import type { ScanResults, ScannedFile, ScanProgress, ActionNotice } from '#lib/api.ts';
+	import { formatBytes, formatDuration, formatDate } from '#lib/utils.ts';
+	import { computeVirtualLayout, findVisibleRange } from '#lib/virtualList.ts';
 	import Tooltip from './ui/Tooltip.svelte';
 	import Checkbox from './ui/Checkbox.svelte';
 	import ExifTagsCell from './ExifTagsCell.svelte';
 	import ScanProgressView from './ScanProgressView.svelte';
 	import ActionNoticeBar from './ActionNoticeBar.svelte';
-	import { TOOL, type ToolId } from '$lib/tools';
-	import { COLUMNS, sortResults, splitPath } from '$lib/results';
+	import { TOOL, type ToolId } from '#lib/tools.ts';
+	import { COLUMNS, sortResults, splitPath } from '#lib/results.ts';
 
 	let {
 		scanState,
@@ -362,8 +362,8 @@
 			<!-- Table rows -->
 			<div class="relative min-w-full shrink-0" style="height: {layout.totalHeight}px;">
 				{#each visibleItems as renderItem (renderItem.item.type === 'file' ? renderItem.item.file.path : `sep-${renderItem.index}`)}
-					{@const item = renderItem.item}
-					{@const i = renderItem.index}
+					{const item = $derived(renderItem.item)}
+					{const i = $derived(renderItem.index)}
 					<div
 						style="position: absolute; top: {renderItem.top}px; left: 0; right: 0; height: {renderItem.height}px; overflow: hidden;"
 					>
@@ -378,7 +378,7 @@
 								onkeydown={() => {}}
 							></div>
 						{:else}
-							{@const { name, dir } = splitPath(item.file.path)}
+							{const { name, dir } = $derived(splitPath(item.file.path))}
 							<div
 								id="scan-item-{i}"
 								class="grid h-full cursor-pointer items-center gap-3 px-2 py-1 text-sm transition-colors {selectedIndex ===

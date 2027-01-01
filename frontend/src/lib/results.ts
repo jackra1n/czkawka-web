@@ -1,5 +1,5 @@
-import type { ScanResults, ScannedFile } from '$lib/api';
-import type { ToolId } from '$lib/tools';
+import type { ScanResults, ScannedFile } from '#lib/api.ts';
+import type { ToolId } from '#lib/tools.ts';
 
 export type ColDef = { key: string; label: string; width: number; minWidth: number };
 

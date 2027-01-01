@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Columns2, MoveHorizontal, Layers, Image, Settings } from '@lucide/svelte';
-	import { getFileUrl } from '$lib/api';
-	import type { ScannedFile } from '$lib/api';
+	import { getFileUrl } from '#lib/api.ts';
+	import type { ScannedFile } from '#lib/api.ts';
 	import Tooltip from '../ui/Tooltip.svelte';
 	import Checkbox from '../ui/Checkbox.svelte';
 

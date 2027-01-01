@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ExifTag } from '$lib/api';
+	import type { ExifTag } from '#lib/api.ts';
 
 	let { tags }: { tags: ExifTag[] } = $props();
 

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { ChevronDown, Trash2, Pencil, Sparkles, Link, Link2 } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import type { ScanResults, ScannedFile } from '$lib/api';
+	import type { ScanResults, ScannedFile } from '#lib/api.ts';
 	import ConfirmModal from './ConfirmModal.svelte';
-	import { TOOL, type ToolId } from '$lib/tools';
-	import { pixelCount } from '$lib/results';
+	import { TOOL, type ToolId } from '#lib/tools.ts';
+	import { pixelCount } from '#lib/results.ts';
 
 	let {
 		scanResults,

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { MoveHorizontal } from '@lucide/svelte';
-	import { formatBytes } from '$lib/utils';
+	import { formatBytes } from '#lib/utils.ts';
 	import Tooltip from '../ui/Tooltip.svelte';
 
 	let {

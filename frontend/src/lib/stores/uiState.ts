@@ -1,4 +1,4 @@
-import { isToolId, type ToolId } from '$lib/tools';
+import { isToolId, type ToolId } from '#lib/tools.ts';
 
 const STORAGE_KEY = 'czkawka-ui-state';
 

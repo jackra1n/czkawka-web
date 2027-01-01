@@ -1,8 +1,8 @@
 <script lang="ts">
 	import './layout.css';
-	import { api } from '$lib/api';
+	import { api } from '#lib/api.ts';
 	import { onMount } from 'svelte';
-	import Tooltip from '$lib/components/ui/Tooltip.svelte';
+	import Tooltip from '#lib/components/ui/Tooltip.svelte';
 
 	let { children } = $props();
 
@@ -55,11 +55,7 @@
 				<span>Source Code</span>
 			</a>
 			<Tooltip position="bottom" content={healthy ? 'Backend connected' : 'Backend disconnected'}>
-				<div
-					class="h-2 w-2 rounded-full transition-colors duration-300"
-					class:bg-success={healthy}
-					class:bg-danger={!healthy}
-				></div>
+				<div class="h-2 w-2 rounded-full transition-colors duration-300 {healthy ? 'bg-success' : 'bg-danger'}"></div>
 			</Tooltip>
 		</div>
 	</header>
