@@ -269,8 +269,8 @@ export async function fetchFileText(path: string, signal?: AbortSignal): Promise
 }
 
 export const api = {
-	health(): Promise<string> {
-		return fetch(`${API_BASE}/api/health`).then((r) => r.text());
+	health(): Promise<void> {
+		return fetchVoid('/api/health');
 	},
 
 	startScan(request: ScanRequest): Promise<ScanResponse> {
