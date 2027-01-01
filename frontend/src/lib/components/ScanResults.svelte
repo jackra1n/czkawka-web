@@ -362,8 +362,8 @@
 			<!-- Table rows -->
 			<div class="relative min-w-full shrink-0" style="height: {layout.totalHeight}px;">
 				{#each visibleItems as renderItem (renderItem.item.type === 'file' ? renderItem.item.file.path : `sep-${renderItem.index}`)}
-					{@const item = renderItem.item}
-					{@const i = renderItem.index}
+					{const item = $derived(renderItem.item)}
+					{const i = $derived(renderItem.index)}
 					<div
 						style="position: absolute; top: {renderItem.top}px; left: 0; right: 0; height: {renderItem.height}px; overflow: hidden;"
 					>
@@ -378,7 +378,7 @@
 								onkeydown={() => {}}
 							></div>
 						{:else}
-							{@const { name, dir } = splitPath(item.file.path)}
+							{const { name, dir } = $derived(splitPath(item.file.path))}
 							<div
 								id="scan-item-{i}"
 								class="grid h-full cursor-pointer items-center gap-3 px-2 py-1 text-sm transition-colors {selectedIndex ===
