@@ -93,11 +93,7 @@
 		{/if}
 	</button>
 
-	<div
-		class="grid transition-all duration-300 ease-in-out"
-		class:grid-rows-[0fr]={collapsed}
-		class:grid-rows-[1fr]={!collapsed}
-	>
+	<div class="grid transition-all duration-300 ease-in-out {collapsed ? 'grid-rows-[0fr]' : 'grid-rows-[1fr]'}">
 		<div class="overflow-hidden">
 			<div class="mb-3 flex items-center justify-between border-b border-border pt-3">
 				<div class="flex">

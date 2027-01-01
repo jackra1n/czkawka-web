@@ -19,11 +19,7 @@
 	} = $props();
 </script>
 
-<aside
-	class="flex shrink-0 flex-col overflow-y-auto border-r border-border bg-surface"
-	class:w-max={!collapsed}
-	class:w-14={collapsed}
->
+<aside class="flex shrink-0 flex-col overflow-y-auto border-r border-border bg-surface {collapsed ? 'w-14' : 'w-max'}">
 	<div class="flex flex-col gap-px p-2">
 		{#each TOOLS as tool (tool.id)}
 			<button

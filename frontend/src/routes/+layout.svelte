@@ -55,11 +55,7 @@
 				<span>Source Code</span>
 			</a>
 			<Tooltip position="bottom" content={healthy ? 'Backend connected' : 'Backend disconnected'}>
-				<div
-					class="h-2 w-2 rounded-full transition-colors duration-300"
-					class:bg-success={healthy}
-					class:bg-danger={!healthy}
-				></div>
+				<div class="h-2 w-2 rounded-full transition-colors duration-300 {healthy ? 'bg-success' : 'bg-danger'}"></div>
 			</Tooltip>
 		</div>
 	</header>
