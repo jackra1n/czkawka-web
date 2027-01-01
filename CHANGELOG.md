@@ -1,5 +1,45 @@
 # Changelog
 
+## [1.3.0](https://github.com/jackra1n/czkawka-web/compare/1.2.0...1.3.0) (2027-01-01)
+
+
+### Features
+
+* include ffmpeg in the docker image ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+
+
+### Bug Fixes
+
+* back up an unreadable state file instead of overwriting it ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* block other websites from accessing the api and sandbox served files ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* delete nested empty folders and directory symlinks ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* find same music by title and artist only ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* fix ownership of existing data when PUID changes ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* link checked files to an unchecked file in the same group ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* only delete files that are part of the scan results ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* rename bad extensions to the extension found by the scan ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* save state before shutting down ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* show scan errors instead of reporting an empty result ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* show the size of each file for similar images and videos ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* skip extension fixes for files that changed since the scan ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* stop a running scan when a new one replaces it ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+
+
+### Performance
+
+* only download the start of files for text previews ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+* save state in the background and load large results faster ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+
+
+### Dependencies
+
+* update backend and frontend packages, including security fixes ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+
+
+### Build
+
+* switch docker image to alpine ([d232850](https://github.com/jackra1n/czkawka-web/commit/d232850f4efc7ea94515603a93e7bcc5cca1a0b1))
+
 ## [1.2.0](https://github.com/jackra1n/czkawka-web/compare/1.1.0...1.2.0) (2026-09-22)
 
 
